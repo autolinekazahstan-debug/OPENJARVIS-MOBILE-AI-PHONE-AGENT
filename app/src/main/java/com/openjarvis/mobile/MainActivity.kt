@@ -461,7 +461,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 }
                 messages.put(JSONObject().put("role", "user").put("content", userCommand))
                 val resolvedModel = if (model.equals("auto", ignoreCase = true)) {
-                    val modelsUrl = endpoint.substringBeforeLast("/") + "/models"
+                    val modelsUrl = endpoint.substringBefore("/chat/completions") + "/models"
                     val modelsConnection = (URL(modelsUrl).openConnection() as HttpURLConnection).apply {
                         requestMethod = "GET"
                         connectTimeout = 10000
