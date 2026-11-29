@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">OpenJarvis Mobile</string>
+    <string name="accessibility_service_description">Разрешает Jarvis выполнять ограниченные системные действия навигации по вашей команде. Содержимое экрана не считывается.</string>
 </resources>
