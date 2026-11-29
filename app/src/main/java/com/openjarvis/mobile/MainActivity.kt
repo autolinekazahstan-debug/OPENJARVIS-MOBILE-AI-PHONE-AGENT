@@ -4,6 +4,10 @@ import android.app.Activity
 import android.content.pm.PackageManager
 import android.content.Intent
 import android.net.Uri
+import android.media.AudioManager
+import android.view.KeyEvent
+import android.provider.MediaStore
+import android.view.WindowManager
 import android.os.Handler
 import android.os.Looper
 import android.os.Bundle
@@ -236,8 +240,39 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     }
 
     private fun handleCommand(command: String) {
-        val text = command.lowercase(Locale("ru", "RU"))
+        val text = command.lowercase(Locale("ru", "RU")).trim().trimEnd('.', '!', '?', ' ')
         when {
+            text in listOf("включить радио", "запусти радио", "открой радио") -> controlRadio(true)
+            text in listOf("выключить радио", "останови радио") -> controlRadio(false)
+            text in listOf("включить bluetooth музыку", "включить блютуз музыку", "включить музыку по bluetooth", "включить музыку по блютуз") -> startBluetoothMusic()
+            text in listOf("выключить bluetooth музыку", "выключить блютуз музыку", "выключить музыку по bluetooth", "выключить музыку по блютуз") -> sendMediaKey(KeyEvent.KEYCODE_MEDIA_PAUSE, "Останавливаю Bluetooth-воспроизведение")
+            text == "включить телефон" -> respond("Телефон уже включён. Запустить выключенное устройство голосом из приложения невозможно.")
+            text == "выключить телефон" -> respond("Android не разрешает обычному приложению выключать питание телефона. Если ты имел в виду выключить экран, скажи «Выключить экран».")
+            text in listOf("включить навигатор", "запусти навигатор", "открой навигатор") -> launchApp("com.google.android.apps.maps", "Google Карты")
+            text in listOf("выключить навигатор", "закрой навигатор") -> performNavigation(GLOBAL_HOME)
+            text in listOf("включить youtube", "включить ютуб", "открой youtube", "открой ютуб") -> launchApp("com.google.android.youtube", "YouTube")
+            text in listOf("выключить youtube", "выключить ютуб", "закрой youtube", "закрой ютуб") -> performNavigation(GLOBAL_HOME)
+            text in listOf("главный экран", "на главный экран", "домой") -> performNavigation(GLOBAL_HOME)
+            text in listOf("разделение экрана", "раздели экран", "режим разделения экрана") -> toggleSplitScreen()
+            text in listOf("предыдущая песня", "предыдущий трек") -> sendMediaKey(KeyEvent.KEYCODE_MEDIA_PREVIOUS, "Переключаю на предыдущую песню")
+            text in listOf("следующая песня", "следующий трек") -> sendMediaKey(KeyEvent.KEYCODE_MEDIA_NEXT, "Переключаю на следующую песню")
+            text in listOf("воспроизвести", "продолжить воспроизведение", "играй") -> sendMediaKey(KeyEvent.KEYCODE_MEDIA_PLAY, "Отправляю команду воспроизведения")
+            text in listOf("остановить воспроизведение", "пауза", "останови музыку") -> sendMediaKey(KeyEvent.KEYCODE_MEDIA_PAUSE, "Отправляю команду остановки")
+            text in listOf("увеличить громкость", "громче") -> adjustVolume(AudioManager.ADJUST_RAISE)
+            text in listOf("уменьшить громкость", "тише") -> adjustVolume(AudioManager.ADJUST_LOWER)
+            text in listOf("включить звук", "снять беззвучный режим музыки") -> muteMusic(false)
+            text in listOf("выключить звук", "без звука", "заглуши музыку") -> muteMusic(true)
+            text == "выключить экран" -> lockScreen()
+            text == "включить экран" -> wakeCurrentActivity()
+            text in listOf("включить камеру", "открой камеру") -> openCamera()
+            text in listOf("выключить камеру", "закрой камеру") -> performNavigation(GLOBAL_BACK)
+            text in listOf("принять", "подтвердить") -> clickVisibleChoice(true)
+            text in listOf("отменить", "отмена") -> clickVisibleChoice(false)
+            text == "увеличить яркость" -> changeBrightness(30)
+            text == "уменьшить яркость" -> changeBrightness(-30)
+            text == "максимальная яркость" -> setBrightness(255)
+            text == "минимальная яркость" -> setBrightness(10)
+            text.contains("давление в шинах") -> respond("Данные о давлении в шинах пока не подключены. Нужен совместимый TPMS или OBD-адаптер.")
             "настройк" in text -> openSystemSettings()
             "браузер" in text || "интернет" in text || "открой сайт" in text -> openBrowser()
             "назад" in text -> performNavigation(GLOBAL_BACK)
@@ -258,6 +293,125 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         }
     }
 
+
+    private fun controlRadio(enable: Boolean) {
+        if (!enable) {
+            sendMediaKey(KeyEvent.KEYCODE_MEDIA_PAUSE, "Останавливаю радио, если оно управляется медиасессией")
+            return
+        }
+        val candidates = listOf("com.android.car.radio", "com.google.android.car.radio", "com.syu.radio", "com.ts.MainUI")
+        val target = candidates.firstNotNullOfOrNull { packageName ->
+            packageManager.getLaunchIntentForPackage(packageName)?.let { packageName to it }
+        }
+        if (target == null) {
+            respond("Приложение радио не обнаружено. Для управления радио нужно определить приложение магнитолы.")
+        } else {
+            runCatching { startActivity(target.second) }
+                .onSuccess { respond("Открываю радио") }
+                .onFailure { respond("Не удалось запустить радио магнитолы") }
+        }
+    }
+
+    private fun startBluetoothMusic() {
+        val musicIntent = Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_MUSIC)
+        if (musicIntent.resolveActivity(packageManager) != null) {
+            runCatching { startActivity(musicIntent) }
+                .onSuccess { respond("Открываю музыкальное приложение. Выбери Bluetooth как источник звука, если он ещё не подключён.") }
+                .onFailure { openBluetoothSettings() }
+        } else {
+            openBluetoothSettings()
+        }
+    }
+
+    private fun openBluetoothSettings() {
+        runCatching { startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) }
+            .onSuccess { respond("Открываю настройки Bluetooth. Подключи автомобильную магнитолу.") }
+            .onFailure { respond("Не удалось открыть настройки Bluetooth") }
+    }
+
+    private fun sendMediaKey(keyCode: Int, message: String) {
+        val audio = getSystemService(AUDIO_SERVICE) as AudioManager
+        runCatching {
+            audio.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, keyCode))
+            audio.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, keyCode))
+        }.onSuccess { respond(message) }
+            .onFailure { respond("Не удалось передать команду медиаплееру. Проверь активное воспроизведение.") }
+    }
+
+    private fun adjustVolume(direction: Int) {
+        val audio = getSystemService(AUDIO_SERVICE) as AudioManager
+        runCatching {
+            audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, direction, AudioManager.FLAG_SHOW_UI)
+        }.onSuccess { respond(if (direction == AudioManager.ADJUST_RAISE) "Увеличиваю громкость" else "Уменьшаю громкость") }
+            .onFailure { respond("Система не разрешила изменить громкость") }
+    }
+
+    private fun muteMusic(mute: Boolean) {
+        val audio = getSystemService(AUDIO_SERVICE) as AudioManager
+        runCatching {
+            audio.adjustStreamVolume(
+                AudioManager.STREAM_MUSIC,
+                if (mute) AudioManager.ADJUST_MUTE else AudioManager.ADJUST_UNMUTE,
+                AudioManager.FLAG_SHOW_UI
+            )
+        }.onSuccess { respond(if (mute) "Выключаю звук музыки" else "Включаю звук музыки") }
+            .onFailure { respond("Не удалось изменить звук") }
+    }
+
+    private fun toggleSplitScreen() {
+        val ok = JarvisAccessibilityService.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_TOGGLE_SPLIT_SCREEN)
+        respond(if (ok) "Передала системе команду разделения экрана" else "Разделение экрана недоступно. Включи службу Jarvis и проверь поддержку этой функции устройством.")
+    }
+
+    private fun lockScreen() {
+        if (android.os.Build.VERSION.SDK_INT >= 28) {
+            val ok = JarvisAccessibilityService.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_LOCK_SCREEN)
+            respond(if (ok) "Блокирую экран" else "Не удалось выключить экран. Включи службу специальных возможностей Jarvis.")
+        } else {
+            respond("Эта версия Android не поддерживает блокировку экрана через службу Jarvis.")
+        }
+    }
+
+    private fun wakeCurrentActivity() {
+        window.addFlags(WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON or WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        respond("Экран активирован, если Jarvis открыт на переднем плане. Включить полностью выключенный телефон голосом нельзя.")
+    }
+
+    private fun openCamera() {
+        val intent = Intent(MediaStore.ACTION_IMAGE_CAPTURE)
+        runCatching { startActivity(intent) }
+            .onSuccess { respond("Открываю камеру") }
+            .onFailure { respond("Камера не найдена или запуск запрещён системой") }
+    }
+
+    private fun clickVisibleChoice(accept: Boolean) {
+        val clicked = JarvisAccessibilityService.clickVisibleChoice(accept)
+        val label = if (accept) "Принять" else "Отменить"
+        respond(if (clicked) "Нажала видимую кнопку «$label»" else "На текущем экране не найдена однозначная кнопка «$label». Ничего не нажимала.")
+    }
+
+    private fun changeBrightness(delta: Int) {
+        if (!Settings.System.canWrite(this)) {
+            respond("Для изменения яркости нужно разрешение Android. Открываю экран разрешения.")
+            runCatching { startActivity(Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:$packageName"))) }
+            return
+        }
+        val current = runCatching { Settings.System.getInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS) }.getOrDefault(128)
+        setBrightness((current + delta).coerceIn(10, 255))
+    }
+
+    private fun setBrightness(value: Int) {
+        if (!Settings.System.canWrite(this)) {
+            respond("Для изменения яркости нужно разрешить Jarvis изменять системные настройки.")
+            runCatching { startActivity(Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:$packageName"))) }
+            return
+        }
+        runCatching {
+            Settings.System.putInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS_MODE, Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL)
+            Settings.System.putInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS, value.coerceIn(10, 255))
+        }.onSuccess { respond("Яркость изменена") }
+            .onFailure { respond("Android не разрешил изменить системную яркость") }
+    }
 
     private fun saveAgentSettings() {
         val endpoint = apiEndpoint.trim()
