@@ -152,6 +152,10 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                             onClick = { saveAgentSettings() },
                             modifier = Modifier.fillMaxWidth()
                         ) { Text("СОХРАНИТЬ НАСТРОЙКИ ИИ") }
+                        OutlinedButton(
+                            onClick = { clearAgentHistory() },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("ОЧИСТИТЬ ИСТОРИЮ ДИАЛОГА") }
                         Spacer(Modifier.height(14.dp))
                         OutlinedTextField(
                             value = typedCommand,
@@ -242,6 +246,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             "быстрые настройки" in text || "шторку" in text -> performNavigation(GLOBAL_QUICK_SETTINGS)
             text.startsWith("запомни ") -> saveMemory(command.removePrefix("запомни ").trim())
             "что ты помнишь" in text || "покажи память" in text -> readMemory()
+            "сбрось диалог" in text || "очисти историю диалога" in text -> clearAgentHistory()
             "wi-fi" in text || "вай фай" in text || "вайфай" in text || "блютуз" in text || "bluetooth" in text ->
                 openConnectivityPanel()
             else -> {
@@ -308,9 +313,16 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     Если действие не входит в список, используй none и объясни ограничение.
                     Память пользователя (локальные заметки): $memory
                 """.trimIndent()
+                val configPrefs = getSharedPreferences("jarvis_config", MODE_PRIVATE)
+                val savedHistory = runCatching {
+                    JSONArray(configPrefs.getString("dialog_history", "[]") ?: "[]")
+                }.getOrDefault(JSONArray())
                 val messages = JSONArray()
                     .put(JSONObject().put("role", "system").put("content", systemPrompt))
-                    .put(JSONObject().put("role", "user").put("content", userCommand))
+                for (index in 0 until savedHistory.length()) {
+                    messages.put(savedHistory.getJSONObject(index))
+                }
+                messages.put(JSONObject().put("role", "user").put("content", userCommand))
                 val body = JSONObject()
                     .put("model", model)
                     .put("messages", messages)
@@ -342,6 +354,18 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             mainHandler.post {
                 agentBusy = false
                 result.onSuccess { answer ->
+                    val history = runCatching {
+                        JSONArray(getSharedPreferences("jarvis_config", MODE_PRIVATE)
+                            .getString("dialog_history", "[]") ?: "[]")
+                    }.getOrDefault(JSONArray())
+                    history.put(JSONObject().put("role", "user").put("content", userCommand))
+                    history.put(JSONObject().put("role", "assistant").put("content", answer.toString()))
+                    val trimmedHistory = JSONArray()
+                    for (index in (history.length() - 12).coerceAtLeast(0) until history.length()) {
+                        trimmedHistory.put(history.getJSONObject(index))
+                    }
+                    getSharedPreferences("jarvis_config", MODE_PRIVATE).edit()
+                        .putString("dialog_history", trimmedHistory.toString()).apply()
                     val reply = answer.optString("reply", "Готово.")
                     val action = answer.optString("action", "none")
                     val argument = answer.optString("argument", "")
@@ -351,6 +375,11 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 }
             }
         }.start()
+    }
+
+    private fun clearAgentHistory() {
+        getSharedPreferences("jarvis_config", MODE_PRIVATE).edit().remove("dialog_history").apply()
+        respond("История диалога с ИИ очищена.")
     }
 
     private fun executeAgentAction(action: String, argument: String, reply: String) {
