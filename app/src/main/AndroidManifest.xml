@@ -2,6 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.WRITE_SETTINGS" />
 
     <queries>
         <intent>
@@ -14,6 +15,10 @@
         <package android:name="com.android.camera" />
         <package android:name="com.google.android.apps.photos" />
         <package android:name="com.spotify.music" />
+        <package android:name="com.android.car.radio" />
+        <package android:name="com.google.android.car.radio" />
+        <package android:name="com.syu.radio" />
+        <package android:name="com.ts.MainUI" />
     </queries>
 
     <application
