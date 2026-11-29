@@ -1,6 +1,7 @@
 package com.openjarvis.mobile
 
 import android.app.Activity
+import android.content.pm.PackageManager
 import android.content.Intent
 import android.net.Uri
 import android.os.Handler
@@ -19,6 +20,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -55,6 +58,12 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private val mainHandler = Handler(Looper.getMainLooper())
     private var ttsReady = false
 
+    private val micPermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            if (granted) launchSpeechRecognizer()
+            else respond("Для голосовых команд нужно разрешить доступ к микрофону.")
+        }
+
     private val speechLauncher =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
             if (result.resultCode == Activity.RESULT_OK) {
@@ -88,7 +97,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             )) {
                 Surface(modifier = Modifier.fillMaxSize(), color = Color(0xFF07111F)) {
                     Column(
-                        modifier = Modifier.fillMaxSize().padding(24.dp),
+                        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center
                     ) {
@@ -200,6 +209,14 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     }
 
     private fun startVoiceInput() {
+        if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            micPermissionLauncher.launch(android.Manifest.permission.RECORD_AUDIO)
+            return
+        }
+        launchSpeechRecognizer()
+    }
+
+    private fun launchSpeechRecognizer() {
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ru-RU")
@@ -301,6 +318,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     .put("response_format", JSONObject().put("type", "json_object"))
                 val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
                     requestMethod = "POST"
+                    instanceFollowRedirects = false
                     connectTimeout = 15000
                     readTimeout = 30000
                     doOutput = true
@@ -389,7 +407,9 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             Triple("whatsapp", "com.whatsapp", "WhatsApp"),
             Triple("карты", "com.google.android.apps.maps", "Карты"),
             Triple("google maps", "com.google.android.apps.maps", "Карты"),
+            Triple("maps", "com.google.android.apps.maps", "Карты"),
             Triple("фотографии", "com.google.android.apps.photos", "Google Фото"),
+            Triple("photos", "com.google.android.apps.photos", "Google Фото"),
             Triple("галере", "com.google.android.apps.photos", "Галерея"),
             Triple("spotify", "com.spotify.music", "Spotify")
         )
