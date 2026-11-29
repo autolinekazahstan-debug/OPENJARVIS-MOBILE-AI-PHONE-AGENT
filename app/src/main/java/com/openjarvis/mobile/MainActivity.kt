@@ -2,16 +2,17 @@ package com.openjarvis.mobile
 
 import android.app.Activity
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
+import android.provider.Settings
 import android.speech.RecognizerIntent
 import android.speech.tts.TextToSpeech
+import android.view.accessibility.AccessibilityNodeInfo
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -22,6 +23,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
@@ -49,7 +51,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     ?.firstOrNull()
                 if (!spoken.isNullOrBlank()) {
                     heardText = spoken
-                    handleBasicCommand(spoken)
+                    handleCommand(spoken)
                 } else {
                     statusText = "Не удалось распознать команду"
                 }
@@ -69,10 +71,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 background = Color(0xFF07111F),
                 surface = Color(0xFF102238)
             )) {
-                Surface(
-                    modifier = Modifier.fillMaxSize(),
-                    color = Color(0xFF07111F)
-                ) {
+                Surface(modifier = Modifier.fillMaxSize(), color = Color(0xFF07111F)) {
                     Column(
                         modifier = Modifier.fillMaxSize().padding(24.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -80,9 +79,9 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     ) {
                         Text("OPENJARVIS", color = Color(0xFF75D7FF), fontSize = 14.sp)
                         Text("МОБИЛЬНЫЙ АССИСТЕНТ", color = Color.White, fontSize = 25.sp)
-                        Spacer(Modifier.height(10.dp))
+                        Spacer(Modifier.height(8.dp))
                         Text("Голосовое управление смартфоном", color = Color(0xFF9DB5CC))
-                        Spacer(Modifier.height(30.dp))
+                        Spacer(Modifier.height(26.dp))
                         Card(
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(22.dp),
@@ -92,22 +91,29 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                                 Text("СОСТОЯНИЕ", color = Color(0xFF75D7FF), fontSize = 12.sp)
                                 Spacer(Modifier.height(8.dp))
                                 Text(statusText, color = Color.White, fontSize = 18.sp)
-                                Spacer(Modifier.height(20.dp))
+                                Spacer(Modifier.height(18.dp))
                                 Text("ПОСЛЕДНЯЯ КОМАНДА", color = Color(0xFF75D7FF), fontSize = 12.sp)
                                 Spacer(Modifier.height(8.dp))
                                 Text(heardText, color = Color.White, fontSize = 16.sp)
                             }
                         }
-                        Spacer(Modifier.height(28.dp))
-                        Button(
-                            onClick = { startVoiceInput() },
+                        Spacer(Modifier.height(22.dp))
+                        Button(onClick = { startVoiceInput() }, modifier = Modifier.fillMaxWidth()) {
+                            Text("🎙  ГОВОРИТЬ С JARVIS")
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        OutlinedButton(
+                            onClick = {
+                                statusText = "Открой специальный доступ Jarvis и включи службу вручную"
+                                startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                            },
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text("🎙  ГОВОРИТЬ С JARVIS")
+                            Text("ВКЛЮЧИТЬ УПРАВЛЕНИЕ ТЕЛЕФОНОМ")
                         }
                         Spacer(Modifier.height(14.dp))
                         Text(
-                            "Это ранняя версия. Доступные действия пока ограничены базовыми командами.",
+                            "Пока доступны базовые команды. Для кнопок «Назад» и «Домой» включи службу специальных возможностей.",
                             color = Color(0xFF7892AA),
                             fontSize = 12.sp
                         )
@@ -119,7 +125,12 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
     override fun onInit(status: Int) {
         ttsReady = status == TextToSpeech.SUCCESS
-        tts?.language = Locale("ru", "RU")
+        if (ttsReady) {
+            val result = tts?.setLanguage(Locale("ru", "RU"))
+            if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) {
+                statusText = "Русский голос TTS не установлен на устройстве"
+            }
+        }
     }
 
     private fun startVoiceInput() {
@@ -132,44 +143,116 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             statusText = "Слушаю..."
             speechLauncher.launch(intent)
         } catch (_: Exception) {
-            statusText = "На устройстве нет доступного сервиса распознавания речи"
+            statusText = "Не найден сервис распознавания речи"
             speak("Не найден сервис распознавания речи")
         }
     }
 
-    private fun handleBasicCommand(command: String) {
-        val normalized = command.lowercase(Locale("ru", "RU"))
+    private fun handleCommand(command: String) {
+        val text = command.lowercase(Locale("ru", "RU"))
         when {
-            "настройк" in normalized -> {
-                statusText = "Открываю настройки Android"
-                speak("Открываю настройки")
-                startActivity(Intent(android.provider.Settings.ACTION_SETTINGS))
-            }
-            "браузер" in normalized || "интернет" in normalized -> {
-                statusText = "Открываю браузер"
-                speak("Открываю браузер")
-                startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://www.google.com")))
-            }
-            "назад" in normalized -> {
-                statusText = "Команда принята"
-                speak("Для системного действия назад используйте кнопку навигации Android")
-            }
+            "настройк" in text -> openSystemSettings()
+            "браузер" in text || "интернет" in text || "открой сайт" in text -> openBrowser()
+            "назад" in text -> performNavigation(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, GLOBAL_BACK)
+            "домой" in text || "главный экран" in text -> performNavigation(0, GLOBAL_HOME)
+            "уведомлен" in text -> performNavigation(0, GLOBAL_NOTIFICATIONS)
+            "быстрые настройки" in text || "шторку" in text -> performNavigation(0, GLOBAL_QUICK_SETTINGS)
+            "wi-fi" in text || "вай фай" in text || "вайфай" in text || "блютуз" in text || "bluetooth" in text ->
+                openConnectivityPanel()
             else -> {
-                statusText = "Команда распознана, но пока не подключён ИИ-агент"
-                speak("Я услышал команду. Модуль искусственного интеллекта ещё разрабатывается.")
+                val app = findApp(text)
+                if (app != null) launchApp(app.first, app.second)
+                else {
+                    statusText = "Команда распознана, но действие пока не подключено"
+                    speak("Я услышал команду. Это действие пока не поддерживается.")
+                }
             }
         }
     }
 
-    private fun speak(message: String) {
-        if (ttsReady) {
-            tts?.speak(message, TextToSpeech.QUEUE_FLUSH, null, "jarvis-response")
+    private fun openSystemSettings() {
+        runCatching { startActivity(Intent(Settings.ACTION_SETTINGS)) }
+            .onSuccess { respond("Открываю настройки") }
+            .onFailure { respond("Не удалось открыть настройки") }
+    }
+
+    private fun openBrowser() {
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com"))
+        runCatching { startActivity(intent) }
+            .onSuccess { respond("Открываю браузер") }
+            .onFailure { respond("Не найден браузер") }
+    }
+
+    private fun openConnectivityPanel() {
+        val panelIntent = if (android.os.Build.VERSION.SDK_INT >= 29) {
+            Intent(Settings.Panel.ACTION_INTERNET_CONNECTIVITY)
+        } else {
+            Intent(Settings.ACTION_WIRELESS_SETTINGS)
         }
+        runCatching { startActivity(panelIntent) }
+            .onSuccess { respond("Открываю панель подключения. Изменение параметров подтверди на экране.") }
+            .onFailure { respond("Не удалось открыть панель подключения") }
+    }
+
+    private fun findApp(text: String): Pair<String, String>? {
+        val apps = listOf(
+            Triple("youtube", "com.google.android.youtube", "YouTube"),
+            Triple("ютуб", "com.google.android.youtube", "YouTube"),
+            Triple("телеграм", "org.telegram.messenger", "Telegram"),
+            Triple("telegram", "org.telegram.messenger", "Telegram"),
+            Triple("ватсап", "com.whatsapp", "WhatsApp"),
+            Triple("whatsapp", "com.whatsapp", "WhatsApp"),
+            Triple("карты", "com.google.android.apps.maps", "Карты"),
+            Triple("google maps", "com.google.android.apps.maps", "Карты"),
+            Triple("фотографии", "com.google.android.apps.photos", "Google Фото"),
+            Triple("галере", "com.google.android.apps.photos", "Галерея"),
+            Triple("spotify", "com.spotify.music", "Spotify")
+        )
+        val match = apps.firstOrNull { text.contains(it.first) } ?: return null
+        return match.second to match.third
+    }
+
+    private fun launchApp(packageName: String, label: String) {
+        val launchIntent = packageManager.getLaunchIntentForPackage(packageName)
+        if (launchIntent == null) {
+            respond("$label не найдено на телефоне")
+            return
+        }
+        runCatching { startActivity(launchIntent) }
+            .onSuccess { respond("Открываю $label") }
+            .onFailure { respond("Не удалось открыть $label") }
+    }
+
+    private fun performNavigation(unused: Int, action: Int) {
+        val success = JarvisAccessibilityService.performGlobalAction(action)
+        if (success) {
+            statusText = "Системная команда выполнена"
+            speak("Готово")
+        } else {
+            statusText = "Сначала включи службу специальных возможностей Jarvis"
+            speak("Для этой команды нужно включить специальный доступ Jarvis в настройках Android")
+        }
+    }
+
+    private fun respond(message: String) {
+        statusText = message
+        speak(message)
+    }
+
+    private fun speak(message: String) {
+        if (ttsReady) tts?.speak(message, TextToSpeech.QUEUE_FLUSH, null, "jarvis-response")
     }
 
     override fun onDestroy() {
         tts?.stop()
         tts?.shutdown()
         super.onDestroy()
+    }
+
+    companion object {
+        private const val GLOBAL_BACK = 1
+        private const val GLOBAL_HOME = 2
+        private const val GLOBAL_NOTIFICATIONS = 4
+        private const val GLOBAL_QUICK_SETTINGS = 5
     }
 }
