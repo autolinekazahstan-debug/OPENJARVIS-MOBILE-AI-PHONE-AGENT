@@ -2,10 +2,13 @@ package com.openjarvis.mobile
 
 import android.accessibilityservice.AccessibilityService
 import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
+import java.util.ArrayDeque
 
 /**
- * Optional, user-enabled bridge for a small set of global Android navigation actions.
- * It does not inspect screen contents or click arbitrary controls.
+ * User-enabled accessibility bridge.
+ * Screen text is read only on an explicit local user command and is never uploaded by this service.
+ * Sensitive/editable subtrees are excluded; traversal is bounded.
  */
 class JarvisAccessibilityService : AccessibilityService() {
     override fun onServiceConnected() {
@@ -14,7 +17,6 @@ class JarvisAccessibilityService : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) = Unit
-
     override fun onInterrupt() = Unit
 
     override fun onDestroy() {
@@ -30,5 +32,39 @@ class JarvisAccessibilityService : AccessibilityService() {
             instance?.performGlobalAction(action) ?: false
 
         fun isEnabled(): Boolean = instance != null
+
+        /** Returns a bounded, local-only snapshot. Password and editable fields are never read. */
+        fun readVisibleScreen(): String {
+            val service = instance ?: return "Служба специальных возможностей Jarvis не включена."
+            val root = runCatching { service.rootInActiveWindow }.getOrNull()
+                ?: return "Не удалось получить содержимое текущего экрана."
+            val lines = ArrayList<String>()
+            val queue = ArrayDeque<Pair<AccessibilityNodeInfo, Int>>()
+            queue.add(root to 0)
+            var visited = 0
+            while (queue.isNotEmpty() && visited < 80 && lines.size < 24) {
+                val (node, depth) = queue.removeFirst()
+                visited++
+                if (depth > 6 || node.isPassword || node.isEditable) continue
+                val raw = sequenceOf(
+                    node.text?.toString(),
+                    node.contentDescription?.toString()
+                ).filterNotNull().map { it.trim() }
+                    .firstOrNull { it.isNotBlank() }
+                if (raw != null) {
+                    val safe = raw.replace(Regex("\\s+"), " ").take(120)
+                    if (safe !in lines) lines.add(safe)
+                }
+                for (i in 0 until minOf(node.childCount, 20)) {
+                    val child = runCatching { node.getChild(i) }.getOrNull() ?: continue
+                    queue.add(child to depth + 1)
+                }
+            }
+            return if (lines.isEmpty()) {
+                "На экране нет доступного для чтения текста. Поля ввода и конфиденциальные области пропущены."
+            } else {
+                "Текст на экране (локальное чтение):\n" + lines.joinToString("\n")
+            }
+        }
     }
 }
