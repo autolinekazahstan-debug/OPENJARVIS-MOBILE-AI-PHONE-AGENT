@@ -55,8 +55,8 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private var heardText by mutableStateOf("Нажми кнопку и произнеси команду.")
     private var typedCommand by mutableStateOf("")
     private var statusText by mutableStateOf("Готов к работе")
-    private var apiEndpoint by mutableStateOf("https://api.openai.com/v1/chat/completions")
-    private var apiModel by mutableStateOf("gpt-4o-mini")
+    private var apiEndpoint by mutableStateOf("http://127.0.0.1:8000/v1/chat/completions")
+    private var apiModel by mutableStateOf("auto")
     private var apiKeyInput by mutableStateOf("")
     private var agentBusy by mutableStateOf(false)
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -126,12 +126,12 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                             }
                         }
                         Spacer(Modifier.height(22.dp))
-                        Text("ПОДКЛЮЧЕНИЕ ИИ", color = Color(0xFF75D7FF), fontSize = 12.sp)
+                        Text("ЛОКАЛЬНЫЙ ИИ БЕЗ КЛЮЧЕЙ", color = Color(0xFF75D7FF), fontSize = 12.sp)
                         OutlinedTextField(
                             value = apiEndpoint,
                             onValueChange = { apiEndpoint = it },
                             modifier = Modifier.fillMaxWidth(),
-                            label = { Text("Адрес API (только HTTPS)") },
+                            label = { Text("Локальный сервер ИИ (без ключа)") },
                             singleLine = true
                         )
                         Spacer(Modifier.height(6.dp))
@@ -147,8 +147,8 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                             value = apiKeyInput,
                             onValueChange = { apiKeyInput = it },
                             modifier = Modifier.fillMaxWidth(),
-                            label = { Text("Ключ API (вводится на устройстве)") },
-                            placeholder = { Text("Оставь пустым, чтобы сохранить прежний ключ") },
+                            label = { Text("API-ключ (локальному ИИ не нужен)") },
+                            placeholder = { Text("Оставь пустым для локальной модели") },
                             singleLine = true
                         )
                         Spacer(Modifier.height(6.dp))
@@ -416,13 +416,13 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private fun saveAgentSettings() {
         val endpoint = apiEndpoint.trim()
         val model = apiModel.trim()
-        if (!endpoint.startsWith("https://") || model.isBlank()) {
-            respond("Укажи HTTPS адрес API и название модели")
+        if (!(endpoint.startsWith("https://") || isLocalEndpoint(endpoint)) || model.isBlank()) {
+            respond("Укажи HTTPS API или локальный адрес 127.0.0.1 и модель либо auto")
             return
         }
         val prefs = getSharedPreferences("jarvis_config", MODE_PRIVATE)
         val editor = prefs.edit().putString("endpoint", endpoint).putString("model", model)
-        if (apiKeyInput.isNotBlank()) {
+        if (apiKeyInput.isNotBlank() && !isLocalEndpoint(endpoint)) {
             runCatching { ApiKeyVault.encrypt(apiKeyInput.trim()) }
                 .onSuccess { editor.putString("api_key_encrypted", it) }
                 .onFailure {
@@ -432,7 +432,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         }
         editor.apply()
         apiKeyInput = ""
-        respond("Настройки ИИ сохранены. Ключ хранится в зашифрованном виде Android Keystore.")
+        respond(if (isLocalEndpoint(endpoint)) "Сохранено подключение к локальному ИИ. Ключ и регистрация не нужны." else "Настройки ИИ сохранены.")
     }
 
     private fun askAgent(userCommand: String) {
@@ -440,9 +440,9 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         val endpoint = prefs.getString("endpoint", "") ?: ""
         val model = prefs.getString("model", "") ?: ""
         val encryptedKey = prefs.getString("api_key_encrypted", "") ?: ""
-        val apiKey = ApiKeyVault.decrypt(encryptedKey)
-        if (!endpoint.startsWith("https://") || model.isBlank() || apiKey.isBlank()) {
-            respond("Эта команда требует подключения ИИ. Заполни адрес API, модель и ключ, затем сохрани настройки.")
+        val apiKey = if (isLocalEndpoint(endpoint)) "" else ApiKeyVault.decrypt(encryptedKey)
+        if (!(endpoint.startsWith("https://") || isLocalEndpoint(endpoint)) || model.isBlank()) {
+            respond("Сначала установи OlliteRT, загрузи бесплатную модель и запусти локальный сервер. Ключ не нужен.")
             return
         }
         if (agentBusy) {
@@ -477,8 +477,22 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     messages.put(savedHistory.getJSONObject(index))
                 }
                 messages.put(JSONObject().put("role", "user").put("content", userCommand))
+                val resolvedModel = if (model.equals("auto", ignoreCase = true)) {
+                    val modelsUrl = endpoint.substringBeforeLast("/") + "/models"
+                    val modelsConnection = (URL(modelsUrl).openConnection() as HttpURLConnection).apply {
+                        requestMethod = "GET"
+                        connectTimeout = 10000
+                        readTimeout = 15000
+                    }
+                    try {
+                        val modelsResponse = modelsConnection.inputStream.bufferedReader().use { it.readText() }
+                        val data = JSONObject(modelsResponse).optJSONArray("data")
+                        data?.optJSONObject(0)?.optString("id")?.takeIf { it.isNotBlank() }
+                            ?: throw IllegalStateException("В локальном сервере нет загруженной модели")
+                    } finally { modelsConnection.disconnect() }
+                } else model
                 val body = JSONObject()
-                    .put("model", model)
+                    .put("model", resolvedModel)
                     .put("messages", messages)
                     .put("temperature", 0.2)
                     .put("response_format", JSONObject().put("type", "json_object"))
@@ -489,7 +503,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     readTimeout = 30000
                     doOutput = true
                     setRequestProperty("Content-Type", "application/json")
-                    setRequestProperty("Authorization", "Bearer $apiKey")
+                    if (apiKey.isNotBlank()) setRequestProperty("Authorization", "Bearer $apiKey")
                 }
                 try {
                     connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
@@ -533,10 +547,17 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                         )
                     }
                 }.onFailure {
-                    respond("Не удалось связаться с ИИ. Проверь адрес, ключ, модель и интернет.")
+                    respond("Не удалось связаться с локальным ИИ. Проверь, что OlliteRT запущен, модель загружена и адрес сервера верный.")
                 }
             }
         }.start()
+    }
+
+    private fun isLocalEndpoint(value: String): Boolean {
+        return runCatching {
+            val uri = Uri.parse(value)
+            uri.scheme == "http" && (uri.host == "127.0.0.1" || uri.host == "localhost")
+        }.getOrDefault(false)
     }
 
     private fun clearAgentHistory() {
