@@ -3,6 +3,8 @@ package com.openjarvis.mobile
 import android.app.Activity
 import android.content.Intent
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import android.os.Bundle
 import android.provider.Settings
 import android.speech.RecognizerIntent
@@ -36,12 +38,21 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.util.Locale
+import java.net.HttpURLConnection
+import java.net.URL
+import org.json.JSONArray
+import org.json.JSONObject
 
 class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private var tts: TextToSpeech? = null
     private var heardText by mutableStateOf("Нажми кнопку и произнеси команду.")
     private var typedCommand by mutableStateOf("")
     private var statusText by mutableStateOf("Готов к работе")
+    private var apiEndpoint by mutableStateOf("https://api.openai.com/v1/chat/completions")
+    private var apiModel by mutableStateOf("gpt-4o-mini")
+    private var apiKeyInput by mutableStateOf("")
+    private var agentBusy by mutableStateOf(false)
+    private val mainHandler = Handler(Looper.getMainLooper())
     private var ttsReady = false
 
     private val speechLauncher =
@@ -64,6 +75,9 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         tts = TextToSpeech(this, this)
+        val config = getSharedPreferences("jarvis_config", MODE_PRIVATE)
+        apiEndpoint = config.getString("endpoint", apiEndpoint) ?: apiEndpoint
+        apiModel = config.getString("model", apiModel) ?: apiModel
 
         setContent {
             MaterialTheme(colorScheme = darkColorScheme(
@@ -99,6 +113,37 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                             }
                         }
                         Spacer(Modifier.height(22.dp))
+                        Text("ПОДКЛЮЧЕНИЕ ИИ", color = Color(0xFF75D7FF), fontSize = 12.sp)
+                        OutlinedTextField(
+                            value = apiEndpoint,
+                            onValueChange = { apiEndpoint = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("Адрес API (только HTTPS)") },
+                            singleLine = true
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        OutlinedTextField(
+                            value = apiModel,
+                            onValueChange = { apiModel = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("Название модели") },
+                            singleLine = true
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        OutlinedTextField(
+                            value = apiKeyInput,
+                            onValueChange = { apiKeyInput = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("Ключ API (вводится на устройстве)") },
+                            placeholder = { Text("Оставь пустым, чтобы сохранить прежний ключ") },
+                            singleLine = true
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        OutlinedButton(
+                            onClick = { saveAgentSettings() },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("СОХРАНИТЬ НАСТРОЙКИ ИИ") }
+                        Spacer(Modifier.height(14.dp))
                         OutlinedTextField(
                             value = typedCommand,
                             onValueChange = { typedCommand = it },
@@ -185,11 +230,128 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             else -> {
                 val app = findApp(text)
                 if (app != null) launchApp(app.first, app.second)
-                else {
-                    statusText = "Команда распознана, но действие пока не подключено"
-                    speak("Я услышал команду. Это действие пока не поддерживается.")
+                else askAgent(command)
+            }
+        }
+    }
+
+
+    private fun saveAgentSettings() {
+        val endpoint = apiEndpoint.trim()
+        val model = apiModel.trim()
+        if (!endpoint.startsWith("https://") || model.isBlank()) {
+            respond("Укажи HTTPS адрес API и название модели")
+            return
+        }
+        val prefs = getSharedPreferences("jarvis_config", MODE_PRIVATE)
+        val editor = prefs.edit().putString("endpoint", endpoint).putString("model", model)
+        if (apiKeyInput.isNotBlank()) {
+            runCatching { ApiKeyVault.encrypt(apiKeyInput.trim()) }
+                .onSuccess { editor.putString("api_key_encrypted", it) }
+                .onFailure {
+                    respond("Не удалось защитить ключ API на этом устройстве")
+                    return
+                }
+        }
+        editor.apply()
+        apiKeyInput = ""
+        respond("Настройки ИИ сохранены. Ключ хранится в зашифрованном виде Android Keystore.")
+    }
+
+    private fun askAgent(userCommand: String) {
+        val prefs = getSharedPreferences("jarvis_config", MODE_PRIVATE)
+        val endpoint = prefs.getString("endpoint", "") ?: ""
+        val model = prefs.getString("model", "") ?: ""
+        val encryptedKey = prefs.getString("api_key_encrypted", "") ?: ""
+        val apiKey = ApiKeyVault.decrypt(encryptedKey)
+        if (!endpoint.startsWith("https://") || model.isBlank() || apiKey.isBlank()) {
+            respond("Эта команда требует подключения ИИ. Заполни адрес API, модель и ключ, затем сохрани настройки.")
+            return
+        }
+        if (agentBusy) {
+            respond("Я ещё выполняю предыдущую задачу")
+            return
+        }
+        agentBusy = true
+        statusText = "Jarvis анализирует команду..."
+        Thread {
+            val result = runCatching {
+                val memory = getSharedPreferences("jarvis_memory", MODE_PRIVATE)
+                    .getStringSet("notes", emptySet()).orEmpty().take(12).joinToString("; ")
+                val systemPrompt = """
+                    Ты — Jarvis, русскоязычный Android-ассистент. Верни только JSON-объект вида:
+                    {"reply":"короткий ответ пользователю","action":"none","argument":""}
+                    Выбирай только одно действие из списка:
+                    none, open_app, open_settings, open_browser, go_back, go_home,
+                    show_notifications, quick_settings, remember, recall_memory.
+                    Для open_app в argument укажи одно из: youtube, telegram, whatsapp, maps, photos, spotify.
+                    Для remember в argument укажи короткую заметку.
+                    Не предлагай и не вызывай другие инструменты. Не выдумывай, что действие выполнено.
+                    Не выполняй платежи, отправку сообщений, удаление файлов, изменение безопасности или другие опасные действия.
+                    Если действие не входит в список, используй none и объясни ограничение.
+                    Память пользователя (локальные заметки): $memory
+                """.trimIndent()
+                val messages = JSONArray()
+                    .put(JSONObject().put("role", "system").put("content", systemPrompt))
+                    .put(JSONObject().put("role", "user").put("content", userCommand))
+                val body = JSONObject()
+                    .put("model", model)
+                    .put("messages", messages)
+                    .put("temperature", 0.2)
+                    .put("response_format", JSONObject().put("type", "json_object"))
+                val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 15000
+                    readTimeout = 30000
+                    doOutput = true
+                    setRequestProperty("Content-Type", "application/json")
+                    setRequestProperty("Authorization", "Bearer $apiKey")
+                }
+                try {
+                    connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+                    val code = connection.responseCode
+                    val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+                    val response = stream.bufferedReader().use { it.readText() }
+                    if (code !in 200..299) throw IllegalStateException("Ошибка API $code")
+                    val content = JSONObject(response)
+                        .getJSONArray("choices").getJSONObject(0)
+                        .getJSONObject("message").getString("content")
+                    JSONObject(content)
+                } finally {
+                    connection.disconnect()
                 }
             }
+            mainHandler.post {
+                agentBusy = false
+                result.onSuccess { answer ->
+                    val reply = answer.optString("reply", "Готово.")
+                    val action = answer.optString("action", "none")
+                    val argument = answer.optString("argument", "")
+                    executeAgentAction(action, argument, reply)
+                }.onFailure {
+                    respond("Не удалось связаться с ИИ. Проверь адрес, ключ, модель и интернет.")
+                }
+            }
+        }.start()
+    }
+
+    private fun executeAgentAction(action: String, argument: String, reply: String) {
+        when (action) {
+            "none" -> respond(reply)
+            "open_app" -> {
+                val app = findApp(argument.lowercase(Locale.ROOT))
+                if (app == null) respond("Это приложение не входит в разрешённый список.")
+                else launchApp(app.first, app.second)
+            }
+            "open_settings" -> openSystemSettings()
+            "open_browser" -> openBrowser()
+            "go_back" -> performNavigation(GLOBAL_BACK)
+            "go_home" -> performNavigation(GLOBAL_HOME)
+            "show_notifications" -> performNavigation(GLOBAL_NOTIFICATIONS)
+            "quick_settings" -> performNavigation(GLOBAL_QUICK_SETTINGS)
+            "remember" -> saveMemory(argument)
+            "recall_memory" -> readMemory()
+            else -> respond("ИИ предложил неизвестное действие. Я его не выполняю.")
         }
     }
 
