@@ -52,12 +52,13 @@ class JarvisAccessibilityService : AccessibilityService() {
                     var target: AccessibilityNodeInfo? = node
                     var hops = 0
                     while (target != null && hops < 5) {
-                        if (target.isClickable && target.isEnabled) {
-                            if (runCatching { target.performAction(AccessibilityNodeInfo.ACTION_CLICK) }.getOrDefault(false)) {
+                        val current = target
+                        if (current.isClickable && current.isEnabled) {
+                            if (runCatching { current.performAction(AccessibilityNodeInfo.ACTION_CLICK) }.getOrDefault(false)) {
                                 return true
                             }
                         }
-                        target = target.parent
+                        target = current.parent
                         hops++
                     }
                 }
