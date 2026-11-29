@@ -301,16 +301,15 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 val memory = getSharedPreferences("jarvis_memory", MODE_PRIVATE)
                     .getStringSet("notes", emptySet()).orEmpty().take(12).joinToString("; ")
                 val systemPrompt = """
-                    Ты — Jarvis, русскоязычный Android-ассистент. Верни только JSON-объект вида:
-                    {"reply":"короткий ответ пользователю","action":"none","argument":""}
-                    Выбирай только одно действие из списка:
-                    none, open_app, open_settings, open_browser, go_back, go_home,
+                    Ты — Jarvis, русскоязычный Android-агент. Составь короткий план максимум из 3 последовательных действий.
+                    Верни только JSON: {"reply":"краткое пояснение","steps":[{"action":"open_app","argument":"youtube"}]}.
+                    Допустимые action: none, open_app, open_settings, open_browser, go_back, go_home,
                     show_notifications, quick_settings, remember, recall_memory.
-                    Для open_app в argument укажи одно из: youtube, telegram, whatsapp, maps, photos, spotify.
-                    Для remember в argument укажи короткую заметку.
-                    Не предлагай и не вызывай другие инструменты. Не выдумывай, что действие выполнено.
-                    Не выполняй платежи, отправку сообщений, удаление файлов, изменение безопасности или другие опасные действия.
-                    Если действие не входит в список, используй none и объясни ограничение.
+                    Для open_app разрешены только: youtube, telegram, whatsapp, maps, photos, spotify.
+                    Для remember в argument укажи короткую заметку. Каждый шаг должен быть необходим для задачи.
+                    Не включай неизвестные инструменты. Не выдумывай, что действие уже выполнено.
+                    Запрещены платежи, отправка сообщений, удаление файлов, изменение безопасности и любые опасные действия.
+                    Если задача не решается разрешёнными действиями, верни пустой steps и объясни ограничение в reply.
                     Память пользователя (локальные заметки): $memory
                 """.trimIndent()
                 val configPrefs = getSharedPreferences("jarvis_config", MODE_PRIVATE)
@@ -366,10 +365,18 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     }
                     getSharedPreferences("jarvis_config", MODE_PRIVATE).edit()
                         .putString("dialog_history", trimmedHistory.toString()).apply()
-                    val reply = answer.optString("reply", "Готово.")
-                    val action = answer.optString("action", "none")
-                    val argument = answer.optString("argument", "")
-                    executeAgentAction(action, argument, reply)
+                    val reply = answer.optString("reply", "Выполняю задачу.")
+                    val steps = answer.optJSONArray("steps")
+                    if (steps != null) {
+                        executeAgentPlan(steps, reply)
+                    } else {
+                        // Backward compatibility with an older model response format.
+                        executeAgentAction(
+                            answer.optString("action", "none"),
+                            answer.optString("argument", ""),
+                            reply
+                        )
+                    }
                 }.onFailure {
                     respond("Не удалось связаться с ИИ. Проверь адрес, ключ, модель и интернет.")
                 }
@@ -380,6 +387,50 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private fun clearAgentHistory() {
         getSharedPreferences("jarvis_config", MODE_PRIVATE).edit().remove("dialog_history").apply()
         respond("История диалога с ИИ очищена.")
+    }
+
+    private fun executeAgentPlan(steps: JSONArray, reply: String) {
+        val allowed = setOf(
+            "none", "open_app", "open_settings", "open_browser", "go_back",
+            "go_home", "show_notifications", "quick_settings", "remember", "recall_memory"
+        )
+        if (steps.length() == 0) {
+            respond(reply)
+            return
+        }
+        if (steps.length() > 3) {
+            respond("План слишком длинный. Я ограничиваю одну задачу тремя действиями.")
+            return
+        }
+        val validated = ArrayList<Pair<String, String>>()
+        for (index in 0 until steps.length()) {
+            val step = steps.optJSONObject(index) ?: run {
+                respond("План содержит некорректный шаг. Ничего не выполнено.")
+                return
+            }
+            val action = step.optString("action", "none")
+            val argument = step.optString("argument", "")
+            if (action !in allowed) {
+                respond("План содержит запрещённое действие. Ничего не выполнено.")
+                return
+            }
+            if (action == "open_app" && findApp(argument.lowercase(Locale.ROOT)) == null) {
+                respond("План содержит приложение вне разрешённого списка. Ничего не выполнено.")
+                return
+            }
+            validated.add(action to argument)
+        }
+        statusText = "Jarvis выполняет ${validated.size} шага..."
+        validated.forEachIndexed { index, step ->
+            if (index == validated.lastIndex && step.first == "none") {
+                respond(reply)
+            } else {
+                executeAgentAction(step.first, step.second, "")
+            }
+        }
+        if (reply.isNotBlank() && validated.none { it.first == "none" }) {
+            respond(reply)
+        }
     }
 
     private fun executeAgentAction(action: String, argument: String, reply: String) {
