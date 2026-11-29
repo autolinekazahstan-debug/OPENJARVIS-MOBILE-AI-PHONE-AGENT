@@ -7,7 +7,6 @@ import android.os.Bundle
 import android.provider.Settings
 import android.speech.RecognizerIntent
 import android.speech.tts.TextToSpeech
-import android.view.accessibility.AccessibilityNodeInfo
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -24,6 +23,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
@@ -40,6 +40,7 @@ import java.util.Locale
 class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private var tts: TextToSpeech? = null
     private var heardText by mutableStateOf("Нажми кнопку и произнеси команду.")
+    private var typedCommand by mutableStateOf("")
     private var statusText by mutableStateOf("Готов к работе")
     private var ttsReady = false
 
@@ -98,6 +99,26 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                             }
                         }
                         Spacer(Modifier.height(22.dp))
+                        OutlinedTextField(
+                            value = typedCommand,
+                            onValueChange = { typedCommand = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("Напиши команду") },
+                            singleLine = true
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Button(
+                            onClick = {
+                                val command = typedCommand.trim()
+                                if (command.isNotEmpty()) {
+                                    heardText = command
+                                    typedCommand = ""
+                                    handleCommand(command)
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("ВЫПОЛНИТЬ КОМАНДУ") }
+                        Spacer(Modifier.height(8.dp))
                         Button(onClick = { startVoiceInput() }, modifier = Modifier.fillMaxWidth()) {
                             Text("🎙  ГОВОРИТЬ С JARVIS")
                         }
@@ -153,10 +174,12 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         when {
             "настройк" in text -> openSystemSettings()
             "браузер" in text || "интернет" in text || "открой сайт" in text -> openBrowser()
-            "назад" in text -> performNavigation(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, GLOBAL_BACK)
-            "домой" in text || "главный экран" in text -> performNavigation(0, GLOBAL_HOME)
-            "уведомлен" in text -> performNavigation(0, GLOBAL_NOTIFICATIONS)
-            "быстрые настройки" in text || "шторку" in text -> performNavigation(0, GLOBAL_QUICK_SETTINGS)
+            "назад" in text -> performNavigation(GLOBAL_BACK)
+            "домой" in text || "главный экран" in text -> performNavigation(GLOBAL_HOME)
+            "уведомлен" in text -> performNavigation(GLOBAL_NOTIFICATIONS)
+            "быстрые настройки" in text || "шторку" in text -> performNavigation(GLOBAL_QUICK_SETTINGS)
+            text.startsWith("запомни ") -> saveMemory(command.removePrefix("запомни ").trim())
+            "что ты помнишь" in text || "покажи память" in text -> readMemory()
             "wi-fi" in text || "вай фай" in text || "вайфай" in text || "блютуз" in text || "bluetooth" in text ->
                 openConnectivityPanel()
             else -> {
@@ -223,7 +246,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             .onFailure { respond("Не удалось открыть $label") }
     }
 
-    private fun performNavigation(unused: Int, action: Int) {
+    private fun performNavigation(action: Int) {
         val success = JarvisAccessibilityService.performGlobalAction(action)
         if (success) {
             statusText = "Системная команда выполнена"
@@ -232,6 +255,24 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             statusText = "Сначала включи службу специальных возможностей Jarvis"
             speak("Для этой команды нужно включить специальный доступ Jarvis в настройках Android")
         }
+    }
+
+    private fun saveMemory(note: String) {
+        if (note.isBlank()) {
+            respond("Скажи, что именно нужно запомнить")
+            return
+        }
+        val prefs = getSharedPreferences("jarvis_memory", MODE_PRIVATE)
+        val notes = prefs.getStringSet("notes", emptySet())?.toMutableSet() ?: mutableSetOf()
+        notes.add(note)
+        prefs.edit().putStringSet("notes", notes).apply()
+        respond("Запомнил. Запись сохранена на этом телефоне.")
+    }
+
+    private fun readMemory() {
+        val notes = getSharedPreferences("jarvis_memory", MODE_PRIVATE)
+            .getStringSet("notes", emptySet()).orEmpty().toList()
+        respond(if (notes.isEmpty()) "Пока память пуста." else "Я помню: " + notes.joinToString(". "))
     }
 
     private fun respond(message: String) {
