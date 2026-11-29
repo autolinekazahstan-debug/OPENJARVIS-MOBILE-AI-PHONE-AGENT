@@ -421,16 +421,10 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             validated.add(action to argument)
         }
         statusText = "Jarvis выполняет ${validated.size} шага..."
-        validated.forEachIndexed { index, step ->
-            if (index == validated.lastIndex && step.first == "none") {
-                respond(reply)
-            } else {
-                executeAgentAction(step.first, step.second, "")
-            }
+        validated.forEach { step ->
+            if (step.first != "none") executeAgentAction(step.first, step.second, "")
         }
-        if (reply.isNotBlank() && validated.none { it.first == "none" }) {
-            respond(reply)
-        }
+        if (reply.isNotBlank()) respond(reply)
     }
 
     private fun executeAgentAction(action: String, argument: String, reply: String) {
