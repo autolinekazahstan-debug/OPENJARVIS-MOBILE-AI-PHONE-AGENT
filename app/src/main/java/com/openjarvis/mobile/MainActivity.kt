@@ -246,6 +246,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             "быстрые настройки" in text || "шторку" in text -> performNavigation(GLOBAL_QUICK_SETTINGS)
             text.startsWith("запомни ") -> saveMemory(command.removePrefix("запомни ").trim())
             "что ты помнишь" in text || "покажи память" in text -> readMemory()
+            "прочитай экран" in text || "что на экране" in text || "прочитай что написано" in text -> respond(JarvisAccessibilityService.readVisibleScreen())
             "сбрось диалог" in text || "очисти историю диалога" in text -> clearAgentHistory()
             "wi-fi" in text || "вай фай" in text || "вайфай" in text || "блютуз" in text || "bluetooth" in text ->
                 openConnectivityPanel()
