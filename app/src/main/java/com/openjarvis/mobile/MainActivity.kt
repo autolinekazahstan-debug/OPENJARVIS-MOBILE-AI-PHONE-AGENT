@@ -235,7 +235,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     }
 
     private fun handleCommand(command: String) {
-        val text = command.lowercase(Locale("ru", "RU")).trim().trimEnd('.', '!', '?', ' ')
+        val text = VoiceCommandNormalizer.normalize(command)
         when {
             text in listOf("включить радио", "запусти радио", "открой радио") -> controlRadio(true)
             text in listOf("выключить радио", "останови радио") -> controlRadio(false)
