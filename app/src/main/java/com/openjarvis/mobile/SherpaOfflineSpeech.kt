@@ -5,6 +5,7 @@ import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
 import com.k2fsa.sherpa.onnx.FeatureConfig
+import com.k2fsa.sherpa.onnx.GenerationConfig
 import com.k2fsa.sherpa.onnx.OfflineModelConfig
 import com.k2fsa.sherpa.onnx.OfflineRecognizer
 import com.k2fsa.sherpa.onnx.OfflineRecognizerConfig
@@ -13,9 +14,11 @@ import com.k2fsa.sherpa.onnx.OfflineTtsConfig
 import com.k2fsa.sherpa.onnx.OfflineTtsModelConfig
 import com.k2fsa.sherpa.onnx.OfflineTtsVitsModelConfig
 import com.k2fsa.sherpa.onnx.OfflineTransducerModelConfig
+import com.k2fsa.sherpa.onnx.SileroVadModelConfig
 import com.k2fsa.sherpa.onnx.Vad
 import com.k2fsa.sherpa.onnx.VadModelConfig
-import com.k2fsa.sherpa.onnx.SileroVadModelConfig
+import com.github.csukuangfj.piper.phonemize.piperPhonemizeInitialize
+import com.github.csukuangfj.piper.phonemize.piperPhonemizeText
 import android.media.AudioAttributes
 import android.media.AudioTrack
 
@@ -164,13 +167,16 @@ class SherpaOfflineAsr(context: Context) {
 }
 
 /**
- * Local Russian Piper TTS through sherpa-onnx. Android TextToSpeech remains
- * the fallback when the optional 63 MB voice package is not installed.
+ * Local Russian Piper TTS through sherpa-onnx. Piper text must first be
+ * converted to phoneme codepoints; passing raw text to this VITS model is
+ * not sufficient because its dataDir is ignored by sherpa-onnx 2.x.
  */
 class SherpaOfflineTts(context: Context) {
-    private val modelDir = java.io.File(context.filesDir, "models/tts/vits-piper-ru_RU-denis-medium")
+    private val appContext = context.applicationContext
+    private val modelDir = java.io.File(appContext.filesDir, "models/tts/vits-piper-ru_RU-denis-medium")
     @Volatile private var tts: OfflineTts? = null
     @Volatile private var activeTrack: AudioTrack? = null
+    @Volatile private var phonemizerInitialized = false
 
     fun isReady(): Boolean =
         java.io.File(modelDir, "ru_RU-denis-medium.onnx").isFile &&
@@ -180,7 +186,21 @@ class SherpaOfflineTts(context: Context) {
     fun speak(text: String) {
         if (text.isBlank() || !isReady()) return
         val engine = tts ?: createTts().also { tts = it }
-        val audio = engine.generate(text, sid = 0, speed = 1.0f)
+        val voice = engine.lang().ifBlank { "ru-ru" }
+        val phonemes = piperPhonemizeText(text, voice)
+            ?: error("Не удалось преобразовать русский текст в фонемы")
+        val phonemeCodepoints = try {
+            Array(phonemes.numSentences) { index -> phonemes.getPhonemes(index) }
+        } finally {
+            phonemes.close()
+        }
+        check(phonemeCodepoints.isNotEmpty()) { "Фонемизатор не вернул текст для озвучивания" }
+        val generationConfig = GenerationConfig(
+            sid = 0,
+            speed = 1.0f,
+            phonemeCodepoints = phonemeCodepoints
+        )
+        val audio = engine.generateWithConfig(text = "", config = generationConfig)
         val format = AudioFormat.Builder()
             .setEncoding(AudioFormat.ENCODING_PCM_FLOAT)
             .setSampleRate(audio.sampleRate)
@@ -190,10 +210,13 @@ class SherpaOfflineTts(context: Context) {
             .setUsage(AudioAttributes.USAGE_ASSISTANCE_ACCESSIBILITY)
             .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
             .build()
-        val bufferBytes = maxOf(
-            AudioTrack.getMinBufferSize(audio.sampleRate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_FLOAT),
-            audio.samples.size * 4
+        val minBufferBytes = AudioTrack.getMinBufferSize(
+            audio.sampleRate,
+            AudioFormat.CHANNEL_OUT_MONO,
+            AudioFormat.ENCODING_PCM_FLOAT
         )
+        check(minBufferBytes > 0) { "Устройство не поддерживает формат аудио для озвучивания" }
+        val bufferBytes = maxOf(minBufferBytes, audio.samples.size * 4)
         val track = AudioTrack.Builder()
             .setAudioAttributes(attributes)
             .setAudioFormat(format)
@@ -227,6 +250,10 @@ class SherpaOfflineTts(context: Context) {
     }
 
     private fun createTts(): OfflineTts {
+        if (!phonemizerInitialized) {
+            piperPhonemizeInitialize(appContext)
+            phonemizerInitialized = true
+        }
         val config = OfflineTtsConfig(
             model = OfflineTtsModelConfig(
                 vits = OfflineTtsVitsModelConfig(
