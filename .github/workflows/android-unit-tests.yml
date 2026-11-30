@@ -1,4 +1,4 @@
-name: Android Unit Tests
+name: Android Tests and APK
 
 on:
   push:
@@ -11,7 +11,7 @@ permissions:
   contents: read
 
 jobs:
-  unit-tests:
+  android-validation:
     runs-on: ubuntu-latest
     env:
       ANDROID_HOME: /usr/local/lib/android/sdk
@@ -40,11 +40,22 @@ jobs:
           yes | "$SDKMANAGER" --licenses >/dev/null
           "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0"
 
-      - name: Download pinned sherpa-onnx runtime
+      - name: Download and verify pinned sherpa-onnx runtime
         run: bash scripts/fetch_sherpa_onnx.sh
 
-      - name: Run JVM unit tests (does not assemble APK)
+      - name: Run JVM unit tests
         run: gradle --no-daemon testDebugUnitTest
+
+      - name: Assemble debug APK
+        run: gradle --no-daemon assembleDebug
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: OpenJarvis-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
 
       - name: Upload unit test reports
         if: always()
