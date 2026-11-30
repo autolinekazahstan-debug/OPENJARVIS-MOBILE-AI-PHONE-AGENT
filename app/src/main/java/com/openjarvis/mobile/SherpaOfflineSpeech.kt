@@ -1,0 +1,206 @@
+package com.openjarvis.mobile
+
+import android.content.Context
+import android.media.AudioFormat
+import android.media.AudioRecord
+import android.media.MediaRecorder
+import com.k2fsa.sherpa.onnx.FeatureConfig
+import com.k2fsa.sherpa.onnx.OfflineModelConfig
+import com.k2fsa.sherpa.onnx.OfflineRecognizer
+import com.k2fsa.sherpa.onnx.OfflineRecognizerConfig
+import com.k2fsa.sherpa.onnx.OfflineTts
+import com.k2fsa.sherpa.onnx.OfflineTtsConfig
+import com.k2fsa.sherpa.onnx.OfflineTtsModelConfig
+import com.k2fsa.sherpa.onnx.OfflineTtsVitsModelConfig
+import com.k2fsa.sherpa.onnx.OfflineTransducerModelConfig
+import android.media.AudioAttributes
+import android.media.AudioTrack
+
+/**
+ * Local Russian ASR using the sherpa-onnx small Zipformer model.
+ * The model is installed separately in the app's private files directory.
+ */
+class SherpaOfflineAsr(context: Context) {
+    companion object {
+        const val SAMPLE_RATE = 16000
+        private const val MODEL_FOLDER = "models/asr/sherpa-onnx-small-zipformer-ru-2024-09-18"
+    }
+
+    private val modelDir = java.io.File(context.filesDir, MODEL_FOLDER)
+    @Volatile private var recognizer: OfflineRecognizer? = null
+
+    fun isReady(): Boolean =
+        java.io.File(modelDir, "encoder.int8.onnx").isFile &&
+        java.io.File(modelDir, "decoder.onnx").isFile &&
+        java.io.File(modelDir, "joiner.int8.onnx").isFile &&
+        java.io.File(modelDir, "tokens.txt").isFile
+
+    fun recordSamples(durationMs: Int): FloatArray {
+        require(durationMs in 1000..15000) { "Длительность записи должна быть от 1 до 15 секунд" }
+        val channel = AudioFormat.CHANNEL_IN_MONO
+        val encoding = AudioFormat.ENCODING_PCM_16BIT
+        val minBuffer = AudioRecord.getMinBufferSize(SAMPLE_RATE, channel, encoding)
+        require(minBuffer > 0) { "Микрофон не поддерживает нужный формат записи" }
+
+        val recorder = AudioRecord(
+            MediaRecorder.AudioSource.VOICE_RECOGNITION,
+            SAMPLE_RATE,
+            channel,
+            encoding,
+            maxOf(minBuffer * 2, SAMPLE_RATE / 2)
+        )
+        require(recorder.state == AudioRecord.STATE_INITIALIZED) {
+            recorder.release()
+            "Не удалось открыть микрофон"
+        }
+
+        val targetSamples = SAMPLE_RATE * durationMs / 1000
+        val pcm = ShortArray(targetSamples)
+        var offset = 0
+        try {
+            recorder.startRecording()
+            while (offset < targetSamples) {
+                val count = recorder.read(pcm, offset, minOf(2048, targetSamples - offset))
+                if (count < 0) error("Ошибка чтения микрофона: $count")
+                if (count > 0) offset += count
+            }
+        } finally {
+            runCatching { recorder.stop() }
+            recorder.release()
+        }
+        require(offset > 0) { "Микрофон не передал аудиоданные" }
+        return FloatArray(offset) { pcm[it] / 32768.0f }
+    }
+
+    @Synchronized
+    fun transcribe(samples: FloatArray): String {
+        require(samples.isNotEmpty()) { "Нет аудиоданных для распознавания" }
+        check(isReady()) { "Русская модель распознавания не установлена" }
+        val active = recognizer ?: createRecognizer().also { recognizer = it }
+        val stream = active.createStream()
+        return try {
+            stream.acceptWaveform(samples, SAMPLE_RATE)
+            active.decode(stream)
+            active.getResult(stream).text.trim()
+        } finally {
+            stream.release()
+        }
+    }
+
+    private fun createRecognizer(): OfflineRecognizer {
+        val config = OfflineRecognizerConfig(
+            featConfig = FeatureConfig(sampleRate = SAMPLE_RATE, featureDim = 80),
+            modelConfig = OfflineModelConfig(
+                transducer = OfflineTransducerModelConfig(
+                    encoder = java.io.File(modelDir, "encoder.int8.onnx").absolutePath,
+                    decoder = java.io.File(modelDir, "decoder.onnx").absolutePath,
+                    joiner = java.io.File(modelDir, "joiner.int8.onnx").absolutePath
+                ),
+                tokens = java.io.File(modelDir, "tokens.txt").absolutePath,
+                numThreads = 2,
+                provider = "cpu",
+                modelType = "transducer"
+            )
+        )
+        return OfflineRecognizer(config = config)
+    }
+
+    @Synchronized
+    fun close() {
+        recognizer?.release()
+        recognizer = null
+    }
+}
+
+/**
+ * Local Russian Piper TTS through sherpa-onnx. Android TextToSpeech remains
+ * the fallback when the optional 63 MB voice package is not installed.
+ */
+class SherpaOfflineTts(context: Context) {
+    private val modelDir = java.io.File(context.filesDir, "models/tts/vits-piper-ru_RU-denis-medium")
+    @Volatile private var tts: OfflineTts? = null
+    @Volatile private var activeTrack: AudioTrack? = null
+
+    fun isReady(): Boolean =
+        java.io.File(modelDir, "ru_RU-denis-medium.onnx").isFile &&
+        java.io.File(modelDir, "tokens.txt").isFile &&
+        java.io.File(modelDir, "espeak-ng-data").isDirectory
+
+    @Synchronized
+    fun speak(text: String) {
+        if (text.isBlank() || !isReady()) return
+        val engine = tts ?: createTts().also { tts = it }
+        val audio = engine.generate(text, sid = 0, speed = 1.0f)
+        val format = AudioFormat.Builder()
+            .setEncoding(AudioFormat.ENCODING_PCM_FLOAT)
+            .setSampleRate(audio.sampleRate)
+            .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+            .build()
+        val attributes = AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_ASSISTANCE_ACCESSIBILITY)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+            .build()
+        val bufferBytes = maxOf(
+            AudioTrack.getMinBufferSize(audio.sampleRate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_FLOAT),
+            audio.samples.size * 4
+        )
+        val track = AudioTrack.Builder()
+            .setAudioAttributes(attributes)
+            .setAudioFormat(format)
+            .setBufferSizeInBytes(bufferBytes)
+            .setTransferMode(AudioTrack.MODE_STREAM)
+            .build()
+        activeTrack?.let { previous ->
+            runCatching { previous.stop() }
+            previous.release()
+        }
+        activeTrack = track
+        try {
+            track.play()
+            var offset = 0
+            while (offset < audio.samples.size) {
+                val written = track.write(
+                    audio.samples,
+                    offset,
+                    audio.samples.size - offset,
+                    AudioTrack.WRITE_BLOCKING
+                )
+                if (written < 0) error("Ошибка воспроизведения синтезированной речи: $written")
+                if (written == 0) continue
+                offset += written
+            }
+            track.stop()
+        } finally {
+            track.release()
+            if (activeTrack === track) activeTrack = null
+        }
+    }
+
+    private fun createTts(): OfflineTts {
+        val config = OfflineTtsConfig(
+            model = OfflineTtsModelConfig(
+                vits = OfflineTtsVitsModelConfig(
+                    model = java.io.File(modelDir, "ru_RU-denis-medium.onnx").absolutePath,
+                    tokens = java.io.File(modelDir, "tokens.txt").absolutePath,
+                    dataDir = java.io.File(modelDir, "espeak-ng-data").absolutePath
+                ),
+                numThreads = 1,
+                debug = false,
+                provider = "cpu"
+            ),
+            maxNumSentences = 1
+        )
+        return OfflineTts(config = config)
+    }
+
+    @Synchronized
+    fun close() {
+        activeTrack?.let { track ->
+            runCatching { track.stop() }
+            track.release()
+            activeTrack = null
+        }
+        tts?.release()
+        tts = null
+    }
+}
