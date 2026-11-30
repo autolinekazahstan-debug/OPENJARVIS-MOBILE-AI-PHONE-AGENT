@@ -48,6 +48,7 @@ class OfflineModelInstaller(context: Context) {
             download(model.downloadUrl, archive, onProgress)
             require(archive.length() > 1024 * 1024) { "Скачанный архив слишком мал или повреждён" }
             extractAllowedFiles(archive, tempDir, model)
+            if (model == OfflineModelPackage.RUSSIAN_TTS) verifyCurrentDenisVoice(tempDir)
             validateInstalledFiles(tempDir, model)
             writeManifest(tempDir, archive)
             targetDir.parentFile?.mkdirs()
@@ -168,7 +169,8 @@ class OfflineModelInstaller(context: Context) {
             path == "tokens.txt" ||
             path == "espeak-ng-data" ||
             path.startsWith("espeak-ng-data/") ||
-            path == "README.md"
+            path == "README.md" ||
+            path == "MODEL_CARD"
     }
 
     private fun validateInstalledFiles(directory: File, model: OfflineModelPackage) {
@@ -180,11 +182,68 @@ class OfflineModelInstaller(context: Context) {
                 require(File(directory, "tokens.txt").length() > 1000L)
             }
             OfflineModelPackage.RUSSIAN_TTS -> {
-                require(File(directory, "ru_RU-denis-medium.onnx").length() > 10L * 1024L * 1024L)
+                require(File(directory, "ru_RU-denis-medium.onnx").length() == 63_221_984L)
+                require(md5(File(directory, "ru_RU-denis-medium.onnx")) == "0fdddcfaf23c01e9804bab8004e7d725")
+                require(File(directory, "MODEL_CARD").readText().contains("rdh base model", ignoreCase = true))
+                require(File(directory, "MODEL_CARD").readText().contains("CC0"))
                 require(File(directory, "tokens.txt").length() > 1000L)
                 require(File(directory, "espeak-ng-data").isDirectory)
             }
         }
+    }
+
+    private fun verifyCurrentDenisVoice(directory: File) {
+        // Pin the post-November-2026 CC0 retrained Denis model, not the older
+        // Lessac-derived weights that used the same filename.
+        val revision = "cf910fb59f1d79ab3b625a63993a108751c6c25d"
+        val base = "https://huggingface.co/rhasspy/piper-voices/resolve/$revision/ru/ru_RU/denis/medium"
+        downloadSmallFile("$base/MODEL_CARD", File(directory, "MODEL_CARD"), maxBytes = 4096L)
+        val card = File(directory, "MODEL_CARD").readText(Charsets.UTF_8)
+        require(card.contains("rdh base model", ignoreCase = true) && card.contains("CC0")) {
+            "У модели голоса не подтверждено происхождение CC0"
+        }
+        require(File(directory, "ru_RU-denis-medium.onnx").length() == 63_221_984L) {
+            "Размер русской модели голоса не совпадает с опубликованной версией"
+        }
+        require(md5(File(directory, "ru_RU-denis-medium.onnx")) == "0fdddcfaf23c01e9804bab8004e7d725") {
+            "Контрольная сумма русской модели голоса не совпадает с опубликованной версией CC0"
+        }
+    }
+
+    private fun downloadSmallFile(address: String, destination: File, maxBytes: Long) {
+        val connection = (URL(address).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 20000
+            readTimeout = 30000
+            instanceFollowRedirects = true
+            setRequestProperty("User-Agent", "OpenJarvis-Mobile/0.1")
+        }
+        try {
+            connection.connect()
+            require(connection.responseCode in 200..299) {
+                "Не удалось проверить карточку лицензии голоса (HTTP ${connection.responseCode})"
+            }
+            require(connection.contentLengthLong in 1..maxBytes) {
+                "Карточка лицензии голоса имеет неожиданный размер"
+            }
+            destination.outputStream().use { output ->
+                connection.inputStream.use { input -> input.copyTo(output) }
+            }
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun md5(file: File): String {
+        val digest = MessageDigest.getInstance("MD5")
+        file.inputStream().buffered().use { input ->
+            val buffer = ByteArray(64 * 1024)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                digest.update(buffer, 0, count)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
     private fun writeManifest(directory: File, archive: File) {
