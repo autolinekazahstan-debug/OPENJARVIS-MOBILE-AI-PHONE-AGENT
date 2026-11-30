@@ -231,8 +231,6 @@ class OfflineModelInstaller(context: Context) {
         OfflineModelPackage.RUSSIAN_TTS ->
             path == "ru_RU-denis-medium.onnx" ||
             path == "tokens.txt" ||
-            path == "espeak-ng-data" ||
-            path.startsWith("espeak-ng-data/") ||
             path == "README.md" ||
             path == "MODEL_CARD"
     }
@@ -266,7 +264,6 @@ class OfflineModelInstaller(context: Context) {
                 require(File(directory, "MODEL_CARD").readText().contains("rdh base model", ignoreCase = true))
                 require(File(directory, "MODEL_CARD").readText().contains("CC0"))
                 require(File(directory, "tokens.txt").length() > 1000L)
-                require(File(directory, "espeak-ng-data").isDirectory)
             }
         }
     }
