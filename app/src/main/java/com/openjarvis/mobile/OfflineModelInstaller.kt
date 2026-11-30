@@ -48,7 +48,7 @@ class OfflineModelInstaller(context: Context) {
         tempDir.deleteRecursively()
         archive.delete()
         try {
-            val expectedArchiveSha256 = fetchReleaseAssetSha256(model)
+            val expectedArchiveSha256 = fetchReleaseAssetSha256(model.releaseTag, model.archiveName)
             val extraSpace = if (model == OfflineModelPackage.RUSSIAN_ASR) 80L else 100L
             val fallbackSpace = if (model == OfflineModelPackage.RUSSIAN_ASR) 350L else 200L
             download(model.downloadUrl, archive, extraSpace * 1024L * 1024L, fallbackSpace * 1024L * 1024L, onProgress)
@@ -58,6 +58,7 @@ class OfflineModelInstaller(context: Context) {
                 "SHA-256 архива модели не совпадает с контрольной суммой GitHub"
             }
             extractAllowedFiles(archive, tempDir, model)
+            if (model == OfflineModelPackage.RUSSIAN_ASR) installVadModel(tempDir)
             if (model == OfflineModelPackage.RUSSIAN_TTS) verifyCurrentDenisVoice(tempDir)
             validateInstalledFiles(tempDir, model)
             writeManifest(tempDir, archive, actualArchiveSha256, expectedArchiveSha256 != null)
@@ -80,8 +81,8 @@ class OfflineModelInstaller(context: Context) {
         }
     }
 
-    private fun fetchReleaseAssetSha256(model: OfflineModelPackage): String? {
-        val address = "https://api.github.com/repos/k2-fsa/sherpa-onnx/releases/tags/${model.releaseTag}"
+    private fun fetchReleaseAssetSha256(releaseTag: String, assetName: String): String? {
+        val address = "https://api.github.com/repos/k2-fsa/sherpa-onnx/releases/tags/$releaseTag"
         val connection = (URL(address).openConnection() as HttpURLConnection).apply {
             connectTimeout = 20000
             readTimeout = 30000
@@ -98,7 +99,7 @@ class OfflineModelInstaller(context: Context) {
             val assets = org.json.JSONObject(body).getJSONArray("assets")
             for (index in 0 until assets.length()) {
                 val asset = assets.getJSONObject(index)
-                if (asset.optString("name") == model.archiveName) {
+                if (asset.optString("name") == assetName) {
                     val digest = asset.optString("digest")
                     if (!digest.startsWith("sha256:")) return null
                     val hash = digest.substringAfter(':').lowercase(java.util.Locale.ROOT)
@@ -108,7 +109,7 @@ class OfflineModelInstaller(context: Context) {
                     return hash
                 }
             }
-            error("Архив ${model.archiveName} не найден в релизе GitHub")
+            error("Файл $assetName не найден в релизе GitHub")
         } finally {
             connection.disconnect()
         }
@@ -236,6 +237,20 @@ class OfflineModelInstaller(context: Context) {
             path == "MODEL_CARD"
     }
 
+    private fun installVadModel(directory: File) {
+        val name = "silero_vad.onnx"
+        val destination = File(directory, name)
+        val url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/$name"
+        val expectedSha256 = fetchReleaseAssetSha256("asr-models", name)
+        download(url, destination, 10L * 1024L * 1024L, 30L * 1024L * 1024L) { _, _ -> }
+        require(destination.length() in 100_000L..10_000_000L) {
+            "Файл VAD имеет неожиданный размер"
+        }
+        if (expectedSha256 != null) require(sha256(destination) == expectedSha256) {
+            "Контрольная сумма модели VAD не совпадает с GitHub"
+        }
+    }
+
     private fun validateInstalledFiles(directory: File, model: OfflineModelPackage) {
         when (model) {
             OfflineModelPackage.RUSSIAN_ASR -> {
@@ -243,6 +258,7 @@ class OfflineModelInstaller(context: Context) {
                 require(File(directory, "decoder.onnx").length() > 500L * 1024L)
                 require(File(directory, "joiner.int8.onnx").length() > 100L * 1024L)
                 require(File(directory, "tokens.txt").length() > 1000L)
+                require(File(directory, "silero_vad.onnx").length() in 100_000L..10_000_000L)
             }
             OfflineModelPackage.RUSSIAN_TTS -> {
                 require(File(directory, "ru_RU-denis-medium.onnx").length() == 63_221_984L)
