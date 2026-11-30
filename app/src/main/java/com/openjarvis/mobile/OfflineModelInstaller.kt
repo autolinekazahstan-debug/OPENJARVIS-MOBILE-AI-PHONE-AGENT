@@ -198,7 +198,11 @@ class OfflineModelInstaller(context: Context) {
         val revision = "cf910fb59f1d79ab3b625a63993a108751c6c25d"
         val base = "https://huggingface.co/rhasspy/piper-voices/resolve/$revision/ru/ru_RU/denis/medium"
         downloadSmallFile("$base/MODEL_CARD", File(directory, "MODEL_CARD"), maxBytes = 4096L)
-        val card = File(directory, "MODEL_CARD").readText(Charsets.UTF_8)
+        val cardFile = File(directory, "MODEL_CARD")
+        require(cardFile.length() == 418L && md5(cardFile) == "73e83feade9efaf4a342c62c0d84cae0") {
+            "Карточка лицензии Denis не совпадает с закреплённой версией"
+        }
+        val card = cardFile.readText(Charsets.UTF_8)
         require(card.contains("rdh base model", ignoreCase = true) && card.contains("CC0")) {
             "У модели голоса не подтверждено происхождение CC0"
         }
