@@ -35,7 +35,7 @@ android {
 
 dependencies {
     // Pinned offline speech runtime; downloaded by scripts/fetch_sherpa_onnx.sh before final packaging.
-    implementation(files("libs/sherpa-onnx-1.13.8.aar"))
+    implementation(files("libs/sherpa-onnx-2.0.3.aar"))
     implementation("org.apache.commons:commons-compress:1.28.0")
     testImplementation("junit:junit:4.13.2")
     val composeBom = platform("androidx.compose:compose-bom:2024.12.01")
