@@ -10,7 +10,10 @@ android {
 
     defaultConfig {
         applicationId = "com.openjarvis.mobile"
-        minSdk = 26
+        minSdk = 24
+        ndk {
+            abiFilters += listOf("armeabi-v7a", "arm64-v8a")
+        }
         targetSdk = 35
         versionCode = 1
         versionName = "0.1.0"
