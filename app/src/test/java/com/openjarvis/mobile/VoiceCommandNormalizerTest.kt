@@ -37,4 +37,42 @@ class VoiceCommandNormalizerTest {
     fun preservesNormalizedFreeFormTextForAgent() {
         assertEquals("открой калькулятор", VoiceCommandNormalizer.normalize(" Открой   калькулятор! "))
     }
+    @Test
+    fun everyApprovedCommandHasExactlyOneAction() {
+        val commands = listOf(
+            "Включить радио", "Включить Bluetooth музыку", "Включить телефон",
+            "Включить навигатор", "Выключить радио", "Выключить Bluetooth музыку",
+            "Выключить телефон", "Выключить навигатор", "Включить YouTube",
+            "Выключить YouTube", "Главный экран", "Разделение экрана",
+            "Предыдущая песня", "Следующая песня", "Увеличить громкость",
+            "Уменьшить громкость", "Воспроизвести", "Остановить воспроизведение",
+            "Выключить экран", "Включить экран", "Включить камеру",
+            "Выключить камеру", "Принять", "Отменить", "Включить звук",
+            "Выключить звук", "Увеличить яркость", "Уменьшить яркость",
+            "Максимальная яркость", "Минимальная яркость", "Давление в шинах"
+        )
+        val actions = commands.map { command ->
+            VoiceCommandRouter.resolve(VoiceCommandNormalizer.normalize(command))
+        }
+        assertEquals(31, VoiceCommandRouter.supportedCommands().size)
+        assertEquals(31, actions.toSet().size)
+        assertEquals(31, actions.count { it != null })
+    }
+
+    @Test
+    fun approvedCommandAliasesReachTheSameAction() {
+        assertEquals(
+            VoiceCommandRouter.resolve("включить bluetooth музыку"),
+            VoiceCommandRouter.resolve(VoiceCommandNormalizer.normalize("Включи музыку по блютуз"))
+        )
+        assertEquals(
+            VoiceCommandRouter.resolve("включить youtube"),
+            VoiceCommandRouter.resolve(VoiceCommandNormalizer.normalize("Открой ютуб"))
+        )
+        assertEquals(
+            VoiceCommandRouter.resolve("выключить экран"),
+            VoiceCommandRouter.resolve(VoiceCommandNormalizer.normalize("Погаси экран"))
+        )
+    }
+
 }
