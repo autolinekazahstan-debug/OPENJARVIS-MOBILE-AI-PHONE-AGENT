@@ -34,8 +34,10 @@ class VoiceCommandNormalizerTest {
     }
 
     @Test
-    fun preservesNormalizedFreeFormTextForAgent() {
-        assertEquals("открой калькулятор", VoiceCommandNormalizer.normalize(" Открой   калькулятор! "))
+    fun preservesUnknownCommandTextWithoutInventingAnAction() {
+        val normalized = VoiceCommandNormalizer.normalize(" Открой   калькулятор! ")
+        assertEquals("открой калькулятор", normalized)
+        assertEquals(null, VoiceCommandRouter.resolve(normalized))
     }
     @Test
     fun everyApprovedCommandHasExactlyOneAction() {
