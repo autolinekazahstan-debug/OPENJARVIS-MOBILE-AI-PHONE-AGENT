@@ -13,6 +13,9 @@ import com.k2fsa.sherpa.onnx.OfflineTtsConfig
 import com.k2fsa.sherpa.onnx.OfflineTtsModelConfig
 import com.k2fsa.sherpa.onnx.OfflineTtsVitsModelConfig
 import com.k2fsa.sherpa.onnx.OfflineTransducerModelConfig
+import com.k2fsa.sherpa.onnx.Vad
+import com.k2fsa.sherpa.onnx.VadModelConfig
+import com.k2fsa.sherpa.onnx.SileroVadModelConfig
 import android.media.AudioAttributes
 import android.media.AudioTrack
 
@@ -33,43 +36,91 @@ class SherpaOfflineAsr(context: Context) {
         java.io.File(modelDir, "encoder.int8.onnx").isFile &&
         java.io.File(modelDir, "decoder.onnx").isFile &&
         java.io.File(modelDir, "joiner.int8.onnx").isFile &&
-        java.io.File(modelDir, "tokens.txt").isFile
+        java.io.File(modelDir, "tokens.txt").isFile &&
+        java.io.File(modelDir, "silero_vad.onnx").isFile
 
-    fun recordSamples(durationMs: Int): FloatArray {
-        require(durationMs in 1000..15000) { "Длительность записи должна быть от 1 до 15 секунд" }
-        val channel = AudioFormat.CHANNEL_IN_MONO
-        val encoding = AudioFormat.ENCODING_PCM_16BIT
-        val minBuffer = AudioRecord.getMinBufferSize(SAMPLE_RATE, channel, encoding)
-        require(minBuffer > 0) { "Микрофон не поддерживает нужный формат записи" }
+    fun recordSamples(maxDurationMs: Int): FloatArray {
+        require(maxDurationMs in 1000..15000) { "Длительность записи должна быть от 1 до 15 секунд" }
+        val vadFile = java.io.File(modelDir, "silero_vad.onnx")
+        check(vadFile.isFile) { "Модель определения речи не установлена" }
 
+        val vad = Vad(
+            config = VadModelConfig(
+                sileroVadModelConfig = SileroVadModelConfig(
+                    model = vadFile.absolutePath,
+                    threshold = 0.5f,
+                    minSilenceDuration = 0.5f,
+                    minSpeechDuration = 0.2f,
+                    windowSize = 512
+                ),
+                sampleRate = SAMPLE_RATE,
+                numThreads = 1,
+                provider = "cpu"
+            )
+        )
+
+        val minBuffer = AudioRecord.getMinBufferSize(
+            SAMPLE_RATE,
+            AudioFormat.CHANNEL_IN_MONO,
+            AudioFormat.ENCODING_PCM_16BIT
+        )
+        require(minBuffer > 0) {
+            vad.release()
+            "Микрофон не поддерживает нужный формат записи"
+        }
         val recorder = AudioRecord(
             MediaRecorder.AudioSource.VOICE_RECOGNITION,
             SAMPLE_RATE,
-            channel,
-            encoding,
+            AudioFormat.CHANNEL_IN_MONO,
+            AudioFormat.ENCODING_PCM_16BIT,
             maxOf(minBuffer * 2, SAMPLE_RATE / 2)
         )
         require(recorder.state == AudioRecord.STATE_INITIALIZED) {
             recorder.release()
+            vad.release()
             "Не удалось открыть микрофон"
         }
 
-        val targetSamples = SAMPLE_RATE * durationMs / 1000
-        val pcm = ShortArray(targetSamples)
-        var offset = 0
+        val frameSize = 512
+        val maxFrames = (SAMPLE_RATE * maxDurationMs / 1000) / frameSize
+        val recorded = FloatArray(maxFrames * frameSize)
+        val pcmFrame = ShortArray(frameSize)
+        var recordedSamples = 0
+        var speechStarted = false
+        var trailingSilentFrames = 0
+
         try {
             recorder.startRecording()
-            while (offset < targetSamples) {
-                val count = recorder.read(pcm, offset, minOf(2048, targetSamples - offset))
-                if (count < 0) error("Ошибка чтения микрофона: $count")
-                if (count > 0) offset += count
+            for (frameIndex in 0 until maxFrames) {
+                var frameRead = 0
+                while (frameRead < frameSize) {
+                    val count = recorder.read(pcmFrame, frameRead, frameSize - frameRead)
+                    if (count < 0) error("Ошибка чтения микрофона: $count")
+                    if (count > 0) frameRead += count
+                }
+
+                val frame = FloatArray(frameSize) { pcmFrame[it] / 32768.0f }
+                vad.acceptWaveform(frame)
+                if (vad.isSpeechDetected()) {
+                    speechStarted = true
+                    trailingSilentFrames = 0
+                } else if (speechStarted) {
+                    trailingSilentFrames += 1
+                }
+                System.arraycopy(frame, 0, recorded, recordedSamples, frameSize)
+                recordedSamples += frameSize
+
+                // Silero handles the initial silence; stop shortly after speech ends.
+                if (speechStarted && trailingSilentFrames >= 8) break
             }
         } finally {
             runCatching { recorder.stop() }
             recorder.release()
+            vad.release()
         }
-        require(offset > 0) { "Микрофон не передал аудиоданные" }
-        return FloatArray(offset) { pcm[it] / 32768.0f }
+
+        require(recordedSamples > 0) { "Микрофон не передал аудиоданные" }
+        return recorded.copyOf(recordedSamples)
     }
 
     @Synchronized
