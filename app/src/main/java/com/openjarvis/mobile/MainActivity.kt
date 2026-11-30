@@ -172,12 +172,12 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                             onClick = { installOfflineModel(OfflineModelPackage.RUSSIAN_ASR) },
                             enabled = !modelInstallBusy,
                             modifier = Modifier.fillMaxWidth()
-                        ) { Text("ЗАГРУЗИТЬ ОФЛАЙН-РАСПОЗНАВАНИЕ (~26 МБ)") }
+                        ) { Text("ЗАГРУЗИТЬ ОФЛАЙН-РАСПОЗНАВАНИЕ") }
                         OutlinedButton(
                             onClick = { installOfflineModel(OfflineModelPackage.RUSSIAN_TTS) },
                             enabled = !modelInstallBusy,
                             modifier = Modifier.fillMaxWidth()
-                        ) { Text("ЗАГРУЗИТЬ РУССКИЙ ГОЛОС (~63 МБ)") }
+                        ) { Text("ЗАГРУЗИТЬ РУССКИЙ ГОЛОС") }
                         Spacer(Modifier.height(10.dp))
                         OutlinedButton(
                             onClick = {
