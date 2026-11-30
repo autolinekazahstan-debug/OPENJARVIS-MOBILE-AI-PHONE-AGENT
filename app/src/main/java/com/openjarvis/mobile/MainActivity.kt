@@ -74,6 +74,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         tts = TextToSpeech(this, this)
+        modelInstallStatus = offlineModelsStatus()
         val config = getSharedPreferences("jarvis_config", MODE_PRIVATE)
         apiEndpoint = config.getString("endpoint", apiEndpoint) ?: apiEndpoint
         apiModel = config.getString("model", apiModel) ?: apiModel
@@ -210,6 +211,12 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         }
     }
 
+    private fun offlineModelsStatus(): String {
+        val asr = if (offlineAsr.isReady()) "распознавание готово" else "распознавание не загружено"
+        val tts = if (offlineTts.isReady()) "голос готов" else "голос не загружен"
+        return "$asr • $tts"
+    }
+
     private fun installOfflineModel(model: OfflineModelPackage) {
         if (modelInstallBusy) return
         modelInstallBusy = true
@@ -229,11 +236,11 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             mainHandler.post {
                 modelInstallBusy = false
                 result.onSuccess {
-                    modelInstallStatus = when (model) {
-                        OfflineModelPackage.RUSSIAN_ASR -> "Русское офлайн-распознавание установлено"
-                        OfflineModelPackage.RUSSIAN_TTS -> "Русский офлайн-голос установлен"
-                    }
-                    respond(modelInstallStatus)
+                    modelInstallStatus = offlineModelsStatus()
+                    respond(when (model) {
+                        OfflineModelPackage.RUSSIAN_ASR -> "Русское офлайн-распознавание установлено."
+                        OfflineModelPackage.RUSSIAN_TTS -> "Русский офлайн-голос установлен."
+                    })
                 }.onFailure { error ->
                     modelInstallStatus = "Не удалось установить модель: ${error.message ?: "ошибка"}"
                     respond(modelInstallStatus)
