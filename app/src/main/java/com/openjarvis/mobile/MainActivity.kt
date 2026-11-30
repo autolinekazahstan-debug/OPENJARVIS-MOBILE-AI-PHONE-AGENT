@@ -285,38 +285,45 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
     private fun handleCommand(command: String) {
         val text = VoiceCommandNormalizer.normalize(command)
+        when (VoiceCommandRouter.resolve(text)) {
+            VoiceCommandAction.RADIO_ON -> controlRadio(true)
+            VoiceCommandAction.BLUETOOTH_MUSIC_ON -> startBluetoothMusic()
+            VoiceCommandAction.PHONE_ON -> respond("Телефон уже включён. Запустить выключенное устройство голосом из приложения невозможно.")
+            VoiceCommandAction.NAVIGATOR_ON -> launchApp("com.google.android.apps.maps", "Google Карты")
+            VoiceCommandAction.RADIO_OFF -> controlRadio(false)
+            VoiceCommandAction.BLUETOOTH_MUSIC_OFF -> sendMediaKey(KeyEvent.KEYCODE_MEDIA_PAUSE, "Команда паузы отправлена; фактическая остановка Bluetooth-музыки не подтверждена.")
+            VoiceCommandAction.PHONE_OFF -> respond("Android не разрешает обычному приложению выключать питание телефона. Если ты имел в виду выключить экран, скажи «Выключить экран».")
+            VoiceCommandAction.NAVIGATOR_OFF -> performNavigation(GLOBAL_HOME)
+            VoiceCommandAction.YOUTUBE_ON -> launchApp("com.google.android.youtube", "YouTube")
+            VoiceCommandAction.YOUTUBE_OFF -> performNavigation(GLOBAL_HOME)
+            VoiceCommandAction.HOME -> performNavigation(GLOBAL_HOME)
+            VoiceCommandAction.SPLIT_SCREEN -> toggleSplitScreen()
+            VoiceCommandAction.PREVIOUS_TRACK -> sendMediaKey(KeyEvent.KEYCODE_MEDIA_PREVIOUS, "Команда перехода к предыдущей песне отправлена. Фактическое переключение зависит от активного медиаплеера.")
+            VoiceCommandAction.NEXT_TRACK -> sendMediaKey(KeyEvent.KEYCODE_MEDIA_NEXT, "Команда перехода к следующей песне отправлена. Фактическое переключение зависит от активного медиаплеера.")
+            VoiceCommandAction.VOLUME_UP -> adjustVolume(AudioManager.ADJUST_RAISE)
+            VoiceCommandAction.VOLUME_DOWN -> adjustVolume(AudioManager.ADJUST_LOWER)
+            VoiceCommandAction.PLAY -> sendMediaKey(KeyEvent.KEYCODE_MEDIA_PLAY, "Команда воспроизведения отправлена; проверь, что активный плеер её принял.")
+            VoiceCommandAction.STOP -> sendMediaKey(KeyEvent.KEYCODE_MEDIA_PAUSE, "Команда паузы отправлена; фактическая остановка воспроизведения не подтверждена.")
+            VoiceCommandAction.SCREEN_OFF -> lockScreen()
+            VoiceCommandAction.SCREEN_ON -> wakeCurrentActivity()
+            VoiceCommandAction.CAMERA_ON -> openCamera()
+            VoiceCommandAction.CAMERA_OFF -> performNavigation(GLOBAL_BACK)
+            VoiceCommandAction.ACCEPT -> clickVisibleChoice(true)
+            VoiceCommandAction.CANCEL -> clickVisibleChoice(false)
+            VoiceCommandAction.SOUND_ON -> muteMusic(false)
+            VoiceCommandAction.SOUND_OFF -> muteMusic(true)
+            VoiceCommandAction.BRIGHTNESS_UP -> changeBrightness(30)
+            VoiceCommandAction.BRIGHTNESS_DOWN -> changeBrightness(-30)
+            VoiceCommandAction.BRIGHTNESS_MAX -> setBrightness(255)
+            VoiceCommandAction.BRIGHTNESS_MIN -> setBrightness(10)
+            VoiceCommandAction.TIRE_PRESSURE -> respond("Данные о давлении в шинах пока не подключены. Нужен совместимый TPMS или OBD-адаптер.")
+            null -> handleAdditionalCommand(command, text)
+        }
+    }
+
+    /** Additional convenience intents; the fixed 31 commands above never depend on these fallbacks. */
+    private fun handleAdditionalCommand(command: String, text: String) {
         when {
-            text in listOf("включить радио", "запусти радио", "открой радио") -> controlRadio(true)
-            text in listOf("выключить радио", "останови радио") -> controlRadio(false)
-            text in listOf("включить bluetooth музыку", "включить блютуз музыку", "включить музыку по bluetooth", "включить музыку по блютуз") -> startBluetoothMusic()
-            text in listOf("выключить bluetooth музыку", "выключить блютуз музыку", "выключить музыку по bluetooth", "выключить музыку по блютуз") -> sendMediaKey(KeyEvent.KEYCODE_MEDIA_PAUSE, "Команда паузы отправлена; фактическая остановка Bluetooth-музыки не подтверждена.")
-            text == "включить телефон" -> respond("Телефон уже включён. Запустить выключенное устройство голосом из приложения невозможно.")
-            text == "выключить телефон" -> respond("Android не разрешает обычному приложению выключать питание телефона. Если ты имел в виду выключить экран, скажи «Выключить экран».")
-            text in listOf("включить навигатор", "запусти навигатор", "открой навигатор") -> launchApp("com.google.android.apps.maps", "Google Карты")
-            text in listOf("выключить навигатор", "закрой навигатор") -> performNavigation(GLOBAL_HOME)
-            text in listOf("включить youtube", "включить ютуб", "открой youtube", "открой ютуб") -> launchApp("com.google.android.youtube", "YouTube")
-            text in listOf("выключить youtube", "выключить ютуб", "закрой youtube", "закрой ютуб") -> performNavigation(GLOBAL_HOME)
-            text in listOf("главный экран", "на главный экран", "домой") -> performNavigation(GLOBAL_HOME)
-            text in listOf("разделение экрана", "раздели экран", "режим разделения экрана") -> toggleSplitScreen()
-            text in listOf("предыдущая песня", "предыдущий трек") -> sendMediaKey(KeyEvent.KEYCODE_MEDIA_PREVIOUS, "Команда перехода к предыдущей песне отправлена. Фактическое переключение зависит от активного медиаплеера.")
-            text in listOf("следующая песня", "следующий трек") -> sendMediaKey(KeyEvent.KEYCODE_MEDIA_NEXT, "Команда перехода к следующей песне отправлена. Фактическое переключение зависит от активного медиаплеера.")
-            text in listOf("воспроизвести", "продолжить воспроизведение", "играй") -> sendMediaKey(KeyEvent.KEYCODE_MEDIA_PLAY, "Команда воспроизведения отправлена; проверь, что активный плеер её принял.")
-            text in listOf("остановить воспроизведение", "пауза", "останови музыку") -> sendMediaKey(KeyEvent.KEYCODE_MEDIA_PAUSE, "Команда паузы отправлена; фактическая остановка воспроизведения не подтверждена.")
-            text in listOf("увеличить громкость", "громче") -> adjustVolume(AudioManager.ADJUST_RAISE)
-            text in listOf("уменьшить громкость", "тише") -> adjustVolume(AudioManager.ADJUST_LOWER)
-            text in listOf("включить звук", "снять беззвучный режим музыки") -> muteMusic(false)
-            text in listOf("выключить звук", "без звука", "заглуши музыку") -> muteMusic(true)
-            text == "выключить экран" -> lockScreen()
-            text == "включить экран" -> wakeCurrentActivity()
-            text in listOf("включить камеру", "открой камеру") -> openCamera()
-            text in listOf("выключить камеру", "закрой камеру") -> performNavigation(GLOBAL_BACK)
-            text in listOf("принять", "подтвердить") -> clickVisibleChoice(true)
-            text in listOf("отменить", "отмена") -> clickVisibleChoice(false)
-            text == "увеличить яркость" -> changeBrightness(30)
-            text == "уменьшить яркость" -> changeBrightness(-30)
-            text == "максимальная яркость" -> setBrightness(255)
-            text == "минимальная яркость" -> setBrightness(10)
-            text.contains("давление в шинах") -> respond("Данные о давлении в шинах пока не подключены. Нужен совместимый TPMS или OBD-адаптер.")
             "настройк" in text -> openSystemSettings()
             "браузер" in text || "интернет" in text || "открой сайт" in text -> openBrowser()
             "назад" in text -> performNavigation(GLOBAL_BACK)
@@ -325,7 +332,8 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             "быстрые настройки" in text || "шторку" in text -> performNavigation(GLOBAL_QUICK_SETTINGS)
             text.startsWith("запомни ") -> saveMemory(command.removePrefix("запомни ").trim())
             "что ты помнишь" in text || "покажи память" in text -> readMemory()
-            "прочитай экран" in text || "что на экране" in text || "прочитай что написано" in text -> respond(JarvisAccessibilityService.readVisibleScreen())
+            "прочитай экран" in text || "что на экране" in text || "прочитай что написано" in text ->
+                respond(JarvisAccessibilityService.readVisibleScreen())
             "сбрось диалог" in text || "очисти историю диалога" in text -> clearAgentHistory()
             "wi-fi" in text || "вай фай" in text || "вайфай" in text || "блютуз" in text || "bluetooth" in text ->
                 openConnectivityPanel()
@@ -336,7 +344,6 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             }
         }
     }
-
 
     private fun controlRadio(enable: Boolean) {
         if (!enable) {
