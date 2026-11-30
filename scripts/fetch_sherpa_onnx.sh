@@ -16,6 +16,7 @@ else
 fi
 
 unzip -t "$FILE" >/dev/null
-unzip -l "$FILE" | grep -q 'classes.jar'
-unzip -l "$FILE" | grep -q 'libsherpa-onnx-jni.so'
+CONTENTS="$(unzip -l "$FILE")"
+grep -q 'classes.jar' <<< "$CONTENTS"
+grep -q 'libsherpa-onnx-jni.so' <<< "$CONTENTS"
 echo "Verified sherpa-onnx AAR archive structure: $FILE"
