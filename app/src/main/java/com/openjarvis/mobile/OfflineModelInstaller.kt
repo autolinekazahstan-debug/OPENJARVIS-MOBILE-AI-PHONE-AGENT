@@ -49,7 +49,9 @@ class OfflineModelInstaller(context: Context) {
         archive.delete()
         try {
             val expectedArchiveSha256 = fetchReleaseAssetSha256(model)
-            download(model.downloadUrl, archive, onProgress)
+            val extraSpace = if (model == OfflineModelPackage.RUSSIAN_ASR) 80L else 100L
+            val fallbackSpace = if (model == OfflineModelPackage.RUSSIAN_ASR) 350L else 200L
+            download(model.downloadUrl, archive, extraSpace * 1024L * 1024L, fallbackSpace * 1024L * 1024L, onProgress)
             require(archive.length() > 1024 * 1024) { "Скачанный архив слишком мал или повреждён" }
             val actualArchiveSha256 = sha256(archive)
             if (expectedArchiveSha256 != null) require(actualArchiveSha256 == expectedArchiveSha256) {
@@ -128,6 +130,8 @@ class OfflineModelInstaller(context: Context) {
     private fun download(
         address: String,
         destination: File,
+        minimumExtraBytes: Long,
+        fallbackFreeSpaceBytes: Long,
         onProgress: (Long, Long) -> Unit
     ) {
         val connection = (URL(address).openConnection() as HttpURLConnection).apply {
@@ -143,6 +147,10 @@ class OfflineModelInstaller(context: Context) {
                 "Сервер моделей вернул HTTP ${connection.responseCode}"
             }
             val total = connection.contentLengthLong
+            val requiredSpace = if (total > 0L) total + minimumExtraBytes else fallbackFreeSpaceBytes
+            require(appContext.filesDir.usableSpace >= requiredSpace) {
+                "Недостаточно свободной памяти для загрузки и установки модели. Освободи место и повтори."
+            }
             FileOutputStream(destination).use { output ->
                 connection.inputStream.use { input ->
                     val buffer = ByteArray(64 * 1024)
