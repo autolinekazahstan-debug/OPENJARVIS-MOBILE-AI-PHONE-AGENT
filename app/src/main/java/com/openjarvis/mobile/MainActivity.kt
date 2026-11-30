@@ -45,21 +45,15 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.util.Locale
-import java.net.HttpURLConnection
-import java.net.URL
-import org.json.JSONArray
-import org.json.JSONObject
 
 class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private var tts: TextToSpeech? = null
     private var heardText by mutableStateOf("Нажми кнопку и произнеси команду.")
     private var typedCommand by mutableStateOf("")
     private var statusText by mutableStateOf("Готов к работе")
-    private var apiEndpoint by mutableStateOf("http://127.0.0.1:8000/v1/chat/completions")
-    private var apiModel by mutableStateOf("auto")
-    private var agentBusy by mutableStateOf(false)
     private var modelInstallBusy by mutableStateOf(false)
     private var modelInstallStatus by mutableStateOf("Офлайн-модели ещё не загружены")
+    private var showCommandList by mutableStateOf(false)
     private val mainHandler = Handler(Looper.getMainLooper())
     private var ttsReady = false
     private val offlineAsr by lazy { SherpaOfflineAsr(applicationContext) }
@@ -75,15 +69,6 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         super.onCreate(savedInstanceState)
         tts = TextToSpeech(this, this)
         modelInstallStatus = offlineModelsStatus()
-        val config = getSharedPreferences("jarvis_config", MODE_PRIVATE)
-        apiEndpoint = config.getString("endpoint", apiEndpoint) ?: apiEndpoint
-        apiModel = config.getString("model", apiModel) ?: apiModel
-        if (!isLocalEndpoint(apiEndpoint)) {
-            apiEndpoint = "http://127.0.0.1:8000/v1/chat/completions"
-            apiModel = "auto"
-            config.edit().putString("endpoint", apiEndpoint).putString("model", apiModel).remove("api_key_encrypted").apply()
-        }
-
         setContent {
             MaterialTheme(colorScheme = darkColorScheme(
                 primary = Color(0xFF58C7FA),
@@ -118,31 +103,35 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                             }
                         }
                         Spacer(Modifier.height(22.dp))
-                        Text("ЛОКАЛЬНЫЙ ИИ БЕЗ КЛЮЧЕЙ", color = Color(0xFF75D7FF), fontSize = 12.sp)
-                        OutlinedTextField(
-                            value = apiEndpoint,
-                            onValueChange = { apiEndpoint = it },
-                            modifier = Modifier.fillMaxWidth(),
-                            label = { Text("Локальный сервер ИИ (без ключа)") },
-                            singleLine = true
+                        Text("ГОЛОСОВОЕ УПРАВЛЕНИЕ БЕЗ КЛЮЧЕЙ", color = Color(0xFF75D7FF), fontSize = 12.sp)
+                        Text(
+                            "31 основная команда выполняется локально. После загрузки русской модели распознавание не требует интернета. Свободный чат с большой языковой моделью не включён и не нужен для этих команд.",
+                            color = Color(0xFF9DB5CC),
+                            fontSize = 13.sp
                         )
-                        Spacer(Modifier.height(6.dp))
-                        OutlinedTextField(
-                            value = apiModel,
-                            onValueChange = { apiModel = it },
-                            modifier = Modifier.fillMaxWidth(),
-                            label = { Text("Название модели") },
-                            singleLine = true
-                        )
-                        Spacer(Modifier.height(6.dp))
                         OutlinedButton(
-                            onClick = { saveAgentSettings() },
+                            onClick = { showCommandList = !showCommandList },
                             modifier = Modifier.fillMaxWidth()
-                        ) { Text("СОХРАНИТЬ НАСТРОЙКИ ИИ") }
-                        OutlinedButton(
-                            onClick = { clearAgentHistory() },
-                            modifier = Modifier.fillMaxWidth()
-                        ) { Text("ОЧИСТИТЬ ИСТОРИЮ ДИАЛОГА") }
+                        ) { Text(if (showCommandList) "СКРЫТЬ СПИСОК КОМАНД" else "ПОКАЗАТЬ 31 КОМАНДУ") }
+                        if (showCommandList) {
+                            Text(
+                                listOf(
+                                    "Включить радио", "Включить Bluetooth музыку", "Включить телефон",
+                                    "Включить навигатор", "Выключить радио", "Выключить Bluetooth музыку",
+                                    "Выключить телефон", "Выключить навигатор", "Включить YouTube",
+                                    "Выключить YouTube", "Главный экран", "Разделение экрана",
+                                    "Предыдущая песня", "Следующая песня", "Увеличить громкость",
+                                    "Уменьшить громкость", "Воспроизвести", "Остановить воспроизведение",
+                                    "Выключить экран", "Включить экран", "Включить камеру",
+                                    "Выключить камеру", "Принять", "Отменить", "Включить звук",
+                                    "Выключить звук", "Увеличить яркость", "Уменьшить яркость",
+                                    "Максимальная яркость", "Минимальная яркость", "Давление в шинах"
+                                ).mapIndexed { index, item -> "${index + 1}. $item" }.joinToString("\\n"),
+                                color = Color.White,
+                                fontSize = 13.sp,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
                         Spacer(Modifier.height(14.dp))
                         OutlinedTextField(
                             value = typedCommand,
@@ -334,13 +323,14 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             "что ты помнишь" in text || "покажи память" in text -> readMemory()
             "прочитай экран" in text || "что на экране" in text || "прочитай что написано" in text ->
                 respond(JarvisAccessibilityService.readVisibleScreen())
-            "сбрось диалог" in text || "очисти историю диалога" in text -> clearAgentHistory()
             "wi-fi" in text || "вай фай" in text || "вайфай" in text || "блютуз" in text || "bluetooth" in text ->
                 openConnectivityPanel()
+            text in listOf("список команд", "покажи список команд", "какие команды ты знаешь") ->
+                respond("Доступны 31 команды. Открой кнопку «Показать 31 команду» на главном экране Jarvis.")
             else -> {
                 val app = findApp(text)
                 if (app != null) launchApp(app.first, app.second)
-                else askAgent(command)
+                else respond("Эту свободную фразу я пока не поддерживаю. Я работаю без облака и распознаю 31 утверждённую команду. Скажи «Покажи список команд».")
             }
         }
     }
@@ -480,203 +470,6 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 respond("Android не подтвердил изменение системной яркости")
             }
         }.onFailure { respond("Android не разрешил изменить системную яркость") }
-    }
-
-    private fun saveAgentSettings() {
-        val endpoint = apiEndpoint.trim()
-        val model = apiModel.trim()
-        if (!isLocalEndpoint(endpoint) || model.isBlank()) {
-            respond("Для Jarvis разрешён только локальный ИИ без API-ключей: http://127.0.0.1:8000/v1/chat/completions")
-            return
-        }
-        val prefs = getSharedPreferences("jarvis_config", MODE_PRIVATE)
-        prefs.edit().putString("endpoint", endpoint).putString("model", model).remove("api_key_encrypted").apply()
-        respond("Сохранено подключение к локальному ИИ. Ключ и регистрация не нужны.")
-    }
-
-    private fun askAgent(userCommand: String) {
-        val prefs = getSharedPreferences("jarvis_config", MODE_PRIVATE)
-        val endpoint = prefs.getString("endpoint", "") ?: ""
-        val model = prefs.getString("model", "") ?: ""
-        if (!isLocalEndpoint(endpoint) || model.isBlank()) {
-            respond("Сначала установи OlliteRT, загрузи бесплатную модель и запусти локальный сервер. Ключ не нужен.")
-            return
-        }
-        if (agentBusy) {
-            respond("Я ещё выполняю предыдущую задачу")
-            return
-        }
-        agentBusy = true
-        statusText = "Jarvis анализирует команду..."
-        Thread {
-            val result = runCatching {
-                val memory = getSharedPreferences("jarvis_memory", MODE_PRIVATE)
-                    .getStringSet("notes", emptySet()).orEmpty().take(12).joinToString("; ")
-                val systemPrompt = """
-                    Ты — Jarvis, русскоязычный Android-агент. Составь короткий план максимум из 3 последовательных действий.
-                    Верни только JSON: {"reply":"краткое пояснение","steps":[{"action":"open_app","argument":"youtube"}]}.
-                    Допустимые action: none, open_app, open_settings, open_browser, go_back, go_home,
-                    show_notifications, quick_settings, remember, recall_memory.
-                    Для open_app разрешены только: youtube, telegram, whatsapp, maps, photos, spotify.
-                    Для remember в argument укажи короткую заметку. Каждый шаг должен быть необходим для задачи.
-                    Не включай неизвестные инструменты. Не выдумывай, что действие уже выполнено.
-                    Запрещены платежи, отправка сообщений, удаление файлов, изменение безопасности и любые опасные действия.
-                    Если задача не решается разрешёнными действиями, верни пустой steps и объясни ограничение в reply.
-                    Память пользователя (локальные заметки): $memory
-                """.trimIndent()
-                val configPrefs = getSharedPreferences("jarvis_config", MODE_PRIVATE)
-                val savedHistory = runCatching {
-                    JSONArray(configPrefs.getString("dialog_history", "[]") ?: "[]")
-                }.getOrDefault(JSONArray())
-                val messages = JSONArray()
-                    .put(JSONObject().put("role", "system").put("content", systemPrompt))
-                for (index in 0 until savedHistory.length()) {
-                    messages.put(savedHistory.getJSONObject(index))
-                }
-                messages.put(JSONObject().put("role", "user").put("content", userCommand))
-                val resolvedModel = if (model.equals("auto", ignoreCase = true)) {
-                    val modelsUrl = endpoint.substringBefore("/chat/completions") + "/models"
-                    val modelsConnection = (URL(modelsUrl).openConnection() as HttpURLConnection).apply {
-                        requestMethod = "GET"
-                        connectTimeout = 10000
-                        readTimeout = 15000
-                    }
-                    try {
-                        val modelsResponse = modelsConnection.inputStream.bufferedReader().use { it.readText() }
-                        val data = JSONObject(modelsResponse).optJSONArray("data")
-                        data?.optJSONObject(0)?.optString("id")?.takeIf { it.isNotBlank() }
-                            ?: throw IllegalStateException("В локальном сервере нет загруженной модели")
-                    } finally { modelsConnection.disconnect() }
-                } else model
-                val body = JSONObject()
-                    .put("model", resolvedModel)
-                    .put("messages", messages)
-                    .put("temperature", 0.2)
-                    .put("response_format", JSONObject().put("type", "json_object"))
-                val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
-                    requestMethod = "POST"
-                    instanceFollowRedirects = false
-                    connectTimeout = 15000
-                    readTimeout = 30000
-                    doOutput = true
-                    setRequestProperty("Content-Type", "application/json")
-                }
-                try {
-                    connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
-                    val code = connection.responseCode
-                    val stream = if (code in 200..299) connection.inputStream else connection.errorStream
-                    val response = stream.bufferedReader().use { it.readText() }
-                    if (code !in 200..299) throw IllegalStateException("Ошибка API $code")
-                    val content = JSONObject(response)
-                        .getJSONArray("choices").getJSONObject(0)
-                        .getJSONObject("message").getString("content")
-                    JSONObject(content)
-                } finally {
-                    connection.disconnect()
-                }
-            }
-            mainHandler.post {
-                agentBusy = false
-                result.onSuccess { answer ->
-                    val history = runCatching {
-                        JSONArray(getSharedPreferences("jarvis_config", MODE_PRIVATE)
-                            .getString("dialog_history", "[]") ?: "[]")
-                    }.getOrDefault(JSONArray())
-                    history.put(JSONObject().put("role", "user").put("content", userCommand))
-                    history.put(JSONObject().put("role", "assistant").put("content", answer.toString()))
-                    val trimmedHistory = JSONArray()
-                    for (index in (history.length() - 12).coerceAtLeast(0) until history.length()) {
-                        trimmedHistory.put(history.getJSONObject(index))
-                    }
-                    getSharedPreferences("jarvis_config", MODE_PRIVATE).edit()
-                        .putString("dialog_history", trimmedHistory.toString()).apply()
-                    val reply = answer.optString("reply", "Выполняю задачу.")
-                    val steps = answer.optJSONArray("steps")
-                    if (steps != null) {
-                        executeAgentPlan(steps, reply)
-                    } else {
-                        // Backward compatibility with an older model response format.
-                        executeAgentAction(
-                            answer.optString("action", "none"),
-                            answer.optString("argument", ""),
-                            reply
-                        )
-                    }
-                }.onFailure {
-                    respond("Не удалось связаться с локальным ИИ. Проверь, что OlliteRT запущен на этом телефоне и модель загружена.")
-                }
-            }
-        }.start()
-    }
-
-    private fun isLocalEndpoint(value: String): Boolean {
-        return runCatching {
-            val uri = Uri.parse(value)
-            uri.scheme == "http" && (uri.host == "127.0.0.1" || uri.host == "localhost")
-        }.getOrDefault(false)
-    }
-
-    private fun clearAgentHistory() {
-        getSharedPreferences("jarvis_config", MODE_PRIVATE).edit().remove("dialog_history").apply()
-        respond("История диалога с ИИ очищена.")
-    }
-
-    private fun executeAgentPlan(steps: JSONArray, reply: String) {
-        val allowed = setOf(
-            "none", "open_app", "open_settings", "open_browser", "go_back",
-            "go_home", "show_notifications", "quick_settings", "remember", "recall_memory"
-        )
-        if (steps.length() == 0) {
-            respond(reply)
-            return
-        }
-        if (steps.length() > 3) {
-            respond("План слишком длинный. Я ограничиваю одну задачу тремя действиями.")
-            return
-        }
-        val validated = ArrayList<Pair<String, String>>()
-        for (index in 0 until steps.length()) {
-            val step = steps.optJSONObject(index) ?: run {
-                respond("План содержит некорректный шаг. Ничего не выполнено.")
-                return
-            }
-            val action = step.optString("action", "none")
-            val argument = step.optString("argument", "")
-            if (action !in allowed) {
-                respond("План содержит запрещённое действие. Ничего не выполнено.")
-                return
-            }
-            if (action == "open_app" && findApp(argument.lowercase(Locale.ROOT)) == null) {
-                respond("План содержит приложение вне разрешённого списка. Ничего не выполнено.")
-                return
-            }
-            validated.add(action to argument)
-        }
-        statusText = "Jarvis выполняет ${validated.size} шага..."
-        validated.forEach { step ->
-            if (step.first != "none") executeAgentAction(step.first, step.second, "")
-        }
-        if (reply.isNotBlank()) respond(reply)
-    }
-
-    private fun executeAgentAction(action: String, argument: String, reply: String) {
-        when (action) {
-            "none" -> respond(reply)
-            "open_app" -> {
-                val app = findApp(argument.lowercase(Locale.ROOT))
-                if (app == null) respond("Это приложение не входит в разрешённый список.")
-                else launchApp(app.first, app.second)
-            }
-            "open_settings" -> openSystemSettings()
-            "open_browser" -> openBrowser()
-            "go_back" -> performNavigation(GLOBAL_BACK)
-            "go_home" -> performNavigation(GLOBAL_HOME)
-            "show_notifications" -> performNavigation(GLOBAL_NOTIFICATIONS)
-            "quick_settings" -> performNavigation(GLOBAL_QUICK_SETTINGS)
-            "remember" -> saveMemory(argument)
-            "recall_memory" -> readMemory()
-            else -> respond("ИИ предложил неизвестное действие. Я его не выполняю.")
-        }
     }
 
     private fun openSystemSettings() {
