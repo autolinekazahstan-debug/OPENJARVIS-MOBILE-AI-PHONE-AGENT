@@ -298,8 +298,8 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             text in listOf("выключить youtube", "выключить ютуб", "закрой youtube", "закрой ютуб") -> performNavigation(GLOBAL_HOME)
             text in listOf("главный экран", "на главный экран", "домой") -> performNavigation(GLOBAL_HOME)
             text in listOf("разделение экрана", "раздели экран", "режим разделения экрана") -> toggleSplitScreen()
-            text in listOf("предыдущая песня", "предыдущий трек") -> sendMediaKey(KeyEvent.KEYCODE_MEDIA_PREVIOUS, "Переключаю на предыдущую песню")
-            text in listOf("следующая песня", "следующий трек") -> sendMediaKey(KeyEvent.KEYCODE_MEDIA_NEXT, "Переключаю на следующую песню")
+            text in listOf("предыдущая песня", "предыдущий трек") -> sendMediaKey(KeyEvent.KEYCODE_MEDIA_PREVIOUS, "Команда перехода к предыдущей песне отправлена. Фактическое переключение зависит от активного медиаплеера.")
+            text in listOf("следующая песня", "следующий трек") -> sendMediaKey(KeyEvent.KEYCODE_MEDIA_NEXT, "Команда перехода к следующей песне отправлена. Фактическое переключение зависит от активного медиаплеера.")
             text in listOf("воспроизвести", "продолжить воспроизведение", "играй") -> sendMediaKey(KeyEvent.KEYCODE_MEDIA_PLAY, "Отправляю команду воспроизведения")
             text in listOf("остановить воспроизведение", "пауза", "останови музыку") -> sendMediaKey(KeyEvent.KEYCODE_MEDIA_PAUSE, "Отправляю команду остановки")
             text in listOf("увеличить громкость", "громче") -> adjustVolume(AudioManager.ADJUST_RAISE)
@@ -340,7 +340,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
     private fun controlRadio(enable: Boolean) {
         if (!enable) {
-            sendMediaKey(KeyEvent.KEYCODE_MEDIA_PAUSE, "Останавливаю радио, если оно управляется медиасессией")
+            sendMediaKey(KeyEvent.KEYCODE_MEDIA_PAUSE, "Команда паузы отправлена медиасессии; остановка радио не подтверждена.")
             return
         }
         val candidates = listOf("com.android.car.radio", "com.google.android.car.radio", "com.syu.radio", "com.ts.MainUI")
@@ -385,9 +385,16 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private fun adjustVolume(direction: Int) {
         val audio = getSystemService(AUDIO_SERVICE) as AudioManager
         runCatching {
+            val before = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
+            val maximum = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
             audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, direction, AudioManager.FLAG_SHOW_UI)
-        }.onSuccess { respond(if (direction == AudioManager.ADJUST_RAISE) "Увеличиваю громкость" else "Уменьшаю громкость") }
-            .onFailure { respond("Система не разрешила изменить громкость") }
+            val after = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
+            if (after == before) {
+                respond(if (direction == AudioManager.ADJUST_RAISE) "Громкость не изменилась: возможно, уже установлен максимум." else "Громкость не изменилась: возможно, уже установлен минимум.")
+            } else {
+                respond("Громкость изменена: $after из $maximum")
+            }
+        }.onFailure { respond("Система не разрешила изменить громкость") }
     }
 
     private fun muteMusic(mute: Boolean) {
@@ -398,8 +405,13 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 if (mute) AudioManager.ADJUST_MUTE else AudioManager.ADJUST_UNMUTE,
                 AudioManager.FLAG_SHOW_UI
             )
-        }.onSuccess { respond(if (mute) "Выключаю звук музыки" else "Включаю звук музыки") }
-            .onFailure { respond("Не удалось изменить звук") }
+            val muted = audio.isStreamMute(AudioManager.STREAM_MUSIC)
+            if (muted == mute) {
+                respond(if (mute) "Звук музыкального потока выключен" else "Звук музыкального потока включён")
+            } else {
+                respond("Android не подтвердил изменение звука")
+            }
+        }.onFailure { respond("Не удалось изменить звук") }
     }
 
     private fun toggleSplitScreen() {
@@ -451,10 +463,16 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             return
         }
         runCatching {
-            Settings.System.putInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS_MODE, Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL)
-            Settings.System.putInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS, value.coerceIn(10, 255))
-        }.onSuccess { respond("Яркость изменена") }
-            .onFailure { respond("Android не разрешил изменить системную яркость") }
+            val target = value.coerceIn(10, 255)
+            val modeSaved = Settings.System.putInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS_MODE, Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL)
+            val brightnessSaved = Settings.System.putInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS, target)
+            val actual = Settings.System.getInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS, -1)
+            if (modeSaved && brightnessSaved && actual == target) {
+                respond("Системная яркость установлена на $target из 255")
+            } else {
+                respond("Android не подтвердил изменение системной яркости")
+            }
+        }.onFailure { respond("Android не разрешил изменить системную яркость") }
     }
 
     private fun saveAgentSettings() {
