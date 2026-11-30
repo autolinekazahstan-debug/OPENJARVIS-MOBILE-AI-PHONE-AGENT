@@ -1,0 +1,206 @@
+package com.openjarvis.mobile
+
+import android.content.Context
+import org.apache.commons.compress.compressors.bzip2.BZip2CompressorInputStream
+import org.apache.commons.compress.archivers.tar.TarArchiveInputStream
+import java.io.BufferedInputStream
+import java.io.File
+import java.io.FileOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
+import java.security.MessageDigest
+
+enum class OfflineModelPackage(
+    val archiveName: String,
+    val archiveRoot: String,
+    val downloadUrl: String,
+    val relativeFolder: String
+) {
+    RUSSIAN_ASR(
+        "sherpa-onnx-small-zipformer-ru-2024-09-18.tar.bz2",
+        "sherpa-onnx-small-zipformer-ru-2024-09-18",
+        "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-small-zipformer-ru-2024-09-18.tar.bz2",
+        "models/asr/sherpa-onnx-small-zipformer-ru-2024-09-18"
+    ),
+    RUSSIAN_TTS(
+        "vits-piper-ru_RU-denis-medium.tar.bz2",
+        "vits-piper-ru_RU-denis-medium",
+        "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-ru_RU-denis-medium.tar.bz2",
+        "models/tts/vits-piper-ru_RU-denis-medium"
+    )
+}
+
+/** Downloads official model archives without accounts/API keys and extracts only allowlisted files. */
+class OfflineModelInstaller(context: Context) {
+    private val appContext = context.applicationContext
+
+    fun install(
+        model: OfflineModelPackage,
+        onProgress: (downloadedBytes: Long, totalBytes: Long) -> Unit = { _, _ -> }
+    ): String {
+        val archive = File(appContext.cacheDir, model.archiveName + ".part")
+        val tempDir = File(appContext.filesDir, "models/.install-${model.name.lowercase()}")
+        val targetDir = File(appContext.filesDir, model.relativeFolder)
+        val backupDir = File(targetDir.parentFile, targetDir.name + ".previous")
+        tempDir.deleteRecursively()
+        archive.delete()
+        try {
+            download(model.downloadUrl, archive, onProgress)
+            require(archive.length() > 1024 * 1024) { "Скачанный архив слишком мал или повреждён" }
+            extractAllowedFiles(archive, tempDir, model)
+            validateInstalledFiles(tempDir, model)
+            writeManifest(tempDir, archive)
+            targetDir.parentFile?.mkdirs()
+            backupDir.deleteRecursively()
+            if (targetDir.exists() && !targetDir.renameTo(backupDir)) {
+                error("Не удалось сохранить предыдущую версию модели")
+            }
+            if (!tempDir.renameTo(targetDir)) {
+                if (backupDir.exists()) backupDir.renameTo(targetDir)
+                error("Не удалось установить файлы модели")
+            }
+            backupDir.deleteRecursively()
+            return targetDir.absolutePath
+        } catch (error: Throwable) {
+            tempDir.deleteRecursively()
+            throw error
+        } finally {
+            archive.delete()
+        }
+    }
+
+    private fun download(
+        address: String,
+        destination: File,
+        onProgress: (Long, Long) -> Unit
+    ) {
+        val connection = (URL(address).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 20000
+            readTimeout = 60000
+            instanceFollowRedirects = true
+            requestMethod = "GET"
+            setRequestProperty("User-Agent", "OpenJarvis-Mobile/0.1")
+        }
+        try {
+            connection.connect()
+            require(connection.responseCode in 200..299) {
+                "Сервер моделей вернул HTTP ${connection.responseCode}"
+            }
+            val total = connection.contentLengthLong
+            FileOutputStream(destination).use { output ->
+                connection.inputStream.use { input ->
+                    val buffer = ByteArray(64 * 1024)
+                    var downloaded = 0L
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        output.write(buffer, 0, count)
+                        downloaded += count
+                        onProgress(downloaded, total)
+                    }
+                    output.fd.sync()
+                    if (total > 0) require(downloaded == total) {
+                        "Загрузка завершилась не полностью"
+                    }
+                }
+            }
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun extractAllowedFiles(archive: File, destination: File, model: OfflineModelPackage) {
+        destination.mkdirs()
+        var extractedBytes = 0L
+        val rootCanonical = destination.canonicalFile
+        BufferedInputStream(archive.inputStream()).use { buffered ->
+            BZip2CompressorInputStream(buffered, true).use { bzip ->
+                TarArchiveInputStream(bzip).use { tar ->
+                    var entry = tar.nextTarEntry
+                    val buffer = ByteArray(32 * 1024)
+                    while (entry != null) {
+                        require(!entry.isSymbolicLink && !entry.isLink) {
+                            "Символические ссылки в архиве модели запрещены"
+                        }
+                        val normalizedName = entry.name.replace('\\', '/').trimStart('/')
+                        val root = normalizedName.substringBefore('/')
+                        require(root == model.archiveRoot) { "В архиве обнаружен неожиданный корневой каталог" }
+                        val relative = normalizedName.substringAfter('/', "")
+                        if (relative.isNotBlank() && isAllowed(relative, model)) {
+                            val outputFile = File(destination, relative)
+                            val canonical = outputFile.canonicalFile
+                            require(canonical.path.startsWith(rootCanonical.path + File.separator)) {
+                                "Недопустимый путь в архиве модели"
+                            }
+                            if (entry.isDirectory) {
+                                outputFile.mkdirs()
+                            } else {
+                                outputFile.parentFile?.mkdirs()
+                                FileOutputStream(outputFile).use { output ->
+                                    while (true) {
+                                        val count = tar.read(buffer)
+                                        if (count < 0) break
+                                        extractedBytes += count
+                                        require(extractedBytes <= 300L * 1024L * 1024L) {
+                                            "Архив модели превышает допустимый размер"
+                                        }
+                                        output.write(buffer, 0, count)
+                                    }
+                                    output.fd.sync()
+                                }
+                            }
+                        } else if (!entry.isDirectory) {
+                            while (tar.read(buffer) >= 0) { /* skip non-allowlisted entry */ }
+                        }
+                        entry = tar.nextTarEntry
+                    }
+                }
+            }
+        }
+    }
+
+    private fun isAllowed(path: String, model: OfflineModelPackage): Boolean = when (model) {
+        OfflineModelPackage.RUSSIAN_ASR -> path in setOf(
+            "encoder.int8.onnx", "decoder.onnx", "joiner.int8.onnx", "tokens.txt", "bpe.model"
+        )
+        OfflineModelPackage.RUSSIAN_TTS ->
+            path == "ru_RU-denis-medium.onnx" ||
+            path == "tokens.txt" ||
+            path == "espeak-ng-data" ||
+            path.startsWith("espeak-ng-data/") ||
+            path == "README.md"
+    }
+
+    private fun validateInstalledFiles(directory: File, model: OfflineModelPackage) {
+        when (model) {
+            OfflineModelPackage.RUSSIAN_ASR -> {
+                require(File(directory, "encoder.int8.onnx").length() > 10L * 1024L * 1024L)
+                require(File(directory, "decoder.onnx").length() > 500L * 1024L)
+                require(File(directory, "joiner.int8.onnx").length() > 100L * 1024L)
+                require(File(directory, "tokens.txt").length() > 1000L)
+            }
+            OfflineModelPackage.RUSSIAN_TTS -> {
+                require(File(directory, "ru_RU-denis-medium.onnx").length() > 10L * 1024L * 1024L)
+                require(File(directory, "tokens.txt").length() > 1000L)
+                require(File(directory, "espeak-ng-data").isDirectory)
+            }
+        }
+    }
+
+    private fun writeManifest(directory: File, archive: File) {
+        val digest = MessageDigest.getInstance("SHA-256")
+        archive.inputStream().buffered().use { input ->
+            val buffer = ByteArray(64 * 1024)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                digest.update(buffer, 0, count)
+            }
+        }
+        val sha256 = digest.digest().joinToString("") { "%02x".format(it) }
+        File(directory, "INSTALL_MANIFEST.txt").writeText(
+            "archive=${archive.name}\nsize=${archive.length()}\nsha256=$sha256\n",
+            Charsets.UTF_8
+        )
+    }
+}
