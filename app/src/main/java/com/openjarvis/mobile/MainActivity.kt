@@ -60,28 +60,13 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private var agentBusy by mutableStateOf(false)
     private val mainHandler = Handler(Looper.getMainLooper())
     private var ttsReady = false
+    private val offlineAsr by lazy { SherpaOfflineAsr(applicationContext) }
+    private val offlineTts by lazy { SherpaOfflineTts(applicationContext) }
 
     private val micPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-            if (granted) launchSpeechRecognizer()
+            if (granted) startOfflineCapture()
             else respond("Для голосовых команд нужно разрешить доступ к микрофону.")
-        }
-
-    private val speechLauncher =
-        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-            if (result.resultCode == Activity.RESULT_OK) {
-                val spoken = result.data
-                    ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
-                    ?.firstOrNull()
-                if (!spoken.isNullOrBlank()) {
-                    heardText = spoken
-                    handleCommand(spoken)
-                } else {
-                    statusText = "Не удалось распознать команду"
-                }
-            } else {
-                statusText = "Голосовой ввод отменён"
-            }
         }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -216,22 +201,33 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             micPermissionLauncher.launch(android.Manifest.permission.RECORD_AUDIO)
             return
         }
-        launchSpeechRecognizer()
+        startOfflineCapture()
     }
 
-    private fun launchSpeechRecognizer() {
-        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ru-RU")
-            putExtra(RecognizerIntent.EXTRA_PROMPT, "Скажите команду для Jarvis")
+    private fun startOfflineCapture() {
+        if (!offlineAsr.isReady()) {
+            respond("Офлайн-модель русского распознавания ещё не установлена. После её загрузки голосовые команды будут работать без интернета.")
+            return
         }
-        try {
-            statusText = "Слушаю..."
-            speechLauncher.launch(intent)
-        } catch (_: Exception) {
-            statusText = "Не найден сервис распознавания речи"
-            speak("Не найден сервис распознавания речи")
-        }
+        statusText = "Слушаю команду до 6 секунд..."
+        Thread {
+            val result = runCatching {
+                val samples = offlineAsr.recordSamples(durationMs = 6000)
+                offlineAsr.transcribe(samples)
+            }
+            mainHandler.post {
+                result.onSuccess { recognized ->
+                    if (recognized.isBlank()) {
+                        respond("Не удалось разобрать команду. Повтори, пожалуйста.")
+                    } else {
+                        heardText = recognized
+                        handleCommand(recognized)
+                    }
+                }.onFailure { error ->
+                    respond("Ошибка локального распознавания: ${error.message ?: "неизвестная ошибка"}")
+                }
+            }
+        }.start()
     }
 
     private fun handleCommand(command: String) {
@@ -695,10 +691,23 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     }
 
     private fun speak(message: String) {
-        if (ttsReady) tts?.speak(message, TextToSpeech.QUEUE_FLUSH, null, "jarvis-response")
+        if (offlineTts.isReady()) {
+            Thread {
+                val spoken = runCatching { offlineTts.speak(message) }.isSuccess
+                if (!spoken) {
+                    mainHandler.post {
+                        if (ttsReady) tts?.speak(message, TextToSpeech.QUEUE_FLUSH, null, "jarvis-response")
+                    }
+                }
+            }.start()
+        } else if (ttsReady) {
+            tts?.speak(message, TextToSpeech.QUEUE_FLUSH, null, "jarvis-response")
+        }
     }
 
     override fun onDestroy() {
+        offlineAsr.close()
+        offlineTts.close()
         tts?.stop()
         tts?.shutdown()
         super.onDestroy()
