@@ -15,21 +15,24 @@ enum class OfflineModelPackage(
     val archiveRoot: String,
     val releaseTag: String,
     val downloadUrl: String,
-    val relativeFolder: String
+    val relativeFolder: String,
+    val expectedArchiveBytes: Long
 ) {
     RUSSIAN_ASR(
         "sherpa-onnx-small-zipformer-ru-2024-09-18.tar.bz2",
         "sherpa-onnx-small-zipformer-ru-2024-09-18",
         "asr-models",
         "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-small-zipformer-ru-2024-09-18.tar.bz2",
-        "models/asr/sherpa-onnx-small-zipformer-ru-2024-09-18"
+        "models/asr/sherpa-onnx-small-zipformer-ru-2024-09-18",
+        109_906_654L
     ),
     RUSSIAN_TTS(
         "vits-piper-ru_RU-denis-medium.tar.bz2",
         "vits-piper-ru_RU-denis-medium",
         "tts-models",
         "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-ru_RU-denis-medium.tar.bz2",
-        "models/tts/vits-piper-ru_RU-denis-medium"
+        "models/tts/vits-piper-ru_RU-denis-medium",
+        67_190_991L
     )
 }
 
@@ -51,8 +54,17 @@ class OfflineModelInstaller(context: Context) {
             val expectedArchiveSha256 = fetchReleaseAssetSha256(model.releaseTag, model.archiveName)
             val extraSpace = if (model == OfflineModelPackage.RUSSIAN_ASR) 80L else 100L
             val fallbackSpace = if (model == OfflineModelPackage.RUSSIAN_ASR) 350L else 200L
-            download(model.downloadUrl, archive, extraSpace * 1024L * 1024L, fallbackSpace * 1024L * 1024L, onProgress)
-            require(archive.length() > 1024 * 1024) { "Скачанный архив слишком мал или повреждён" }
+            download(
+                model.downloadUrl,
+                archive,
+                extraSpace * 1024L * 1024L,
+                fallbackSpace * 1024L * 1024L,
+                model.expectedArchiveBytes,
+                onProgress
+            )
+            require(archive.length() == model.expectedArchiveBytes) {
+                "Размер архива модели не совпадает с закреплённой версией"
+            }
             val actualArchiveSha256 = sha256(archive)
             if (expectedArchiveSha256 != null) require(actualArchiveSha256 == expectedArchiveSha256) {
                 "SHA-256 архива модели не совпадает с контрольной суммой GitHub"
@@ -133,6 +145,7 @@ class OfflineModelInstaller(context: Context) {
         destination: File,
         minimumExtraBytes: Long,
         fallbackFreeSpaceBytes: Long,
+        maxDownloadBytes: Long,
         onProgress: (Long, Long) -> Unit
     ) {
         val connection = (URL(address).openConnection() as HttpURLConnection).apply {
@@ -148,6 +161,9 @@ class OfflineModelInstaller(context: Context) {
                 "Сервер моделей вернул HTTP ${connection.responseCode}"
             }
             val total = connection.contentLengthLong
+            require(total <= 0L || total <= maxDownloadBytes) {
+                "Размер файла превышает установленный предел загрузки"
+            }
             val requiredSpace = if (total > 0L) total + minimumExtraBytes else fallbackFreeSpaceBytes
             require(appContext.filesDir.usableSpace >= requiredSpace) {
                 "Недостаточно свободной памяти для загрузки и установки модели. Освободи место и повтори."
@@ -159,8 +175,11 @@ class OfflineModelInstaller(context: Context) {
                     while (true) {
                         val count = input.read(buffer)
                         if (count < 0) break
-                        output.write(buffer, 0, count)
                         downloaded += count
+                        require(downloaded <= maxDownloadBytes) {
+                            "Загрузка превысила установленный предел размера"
+                        }
+                        output.write(buffer, 0, count)
                         onProgress(downloaded, total)
                     }
                     output.fd.sync()
@@ -240,8 +259,8 @@ class OfflineModelInstaller(context: Context) {
         val destination = File(directory, name)
         val url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/$name"
         val expectedSha256 = fetchReleaseAssetSha256("asr-models", name)
-        download(url, destination, 10L * 1024L * 1024L, 30L * 1024L * 1024L) { _, _ -> }
-        require(destination.length() in 100_000L..10_000_000L) {
+        download(url, destination, 10L * 1024L * 1024L, 30L * 1024L * 1024L, 643_854L) { _, _ -> }
+        require(destination.length() == 643_854L) {
             "Файл VAD имеет неожиданный размер"
         }
         if (expectedSha256 != null) require(sha256(destination) == expectedSha256) {
@@ -306,7 +325,18 @@ class OfflineModelInstaller(context: Context) {
                 "Карточка лицензии голоса имеет неожиданный размер"
             }
             destination.outputStream().use { output ->
-                connection.inputStream.use { input -> input.copyTo(output) }
+                connection.inputStream.use { input ->
+                    val buffer = ByteArray(4096)
+                    var copied = 0L
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        copied += count
+                        require(copied <= maxBytes) { "Карточка лицензии голоса превысила допустимый размер" }
+                        output.write(buffer, 0, count)
+                    }
+                    require(copied == connection.contentLengthLong) { "Карточка лицензии голоса загружена не полностью" }
+                }
             }
         } finally {
             connection.disconnect()
