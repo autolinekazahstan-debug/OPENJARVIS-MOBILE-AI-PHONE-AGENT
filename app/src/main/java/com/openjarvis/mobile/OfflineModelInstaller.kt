@@ -305,7 +305,7 @@ class OfflineModelInstaller(context: Context) {
         return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
-    private fun writeManifest(directory: File, archive: File, verifiedSha256: String) {
+    private fun writeManifest(directory: File, archive: File, verifiedSha256: String, upstreamVerified: Boolean) {
         File(directory, "INSTALL_MANIFEST.txt").writeText(
             "archive=${archive.name}\nsize=${archive.length()}\nsha256=$verifiedSha256\n",
             Charsets.UTF_8
