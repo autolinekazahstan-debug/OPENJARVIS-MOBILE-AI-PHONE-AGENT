@@ -13,18 +13,21 @@ import java.security.MessageDigest
 enum class OfflineModelPackage(
     val archiveName: String,
     val archiveRoot: String,
+    val releaseTag: String,
     val downloadUrl: String,
     val relativeFolder: String
 ) {
     RUSSIAN_ASR(
         "sherpa-onnx-small-zipformer-ru-2024-09-18.tar.bz2",
         "sherpa-onnx-small-zipformer-ru-2024-09-18",
+        "asr-models",
         "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-small-zipformer-ru-2024-09-18.tar.bz2",
         "models/asr/sherpa-onnx-small-zipformer-ru-2024-09-18"
     ),
     RUSSIAN_TTS(
         "vits-piper-ru_RU-denis-medium.tar.bz2",
         "vits-piper-ru_RU-denis-medium",
+        "tts-models",
         "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-ru_RU-denis-medium.tar.bz2",
         "models/tts/vits-piper-ru_RU-denis-medium"
     )
@@ -45,12 +48,17 @@ class OfflineModelInstaller(context: Context) {
         tempDir.deleteRecursively()
         archive.delete()
         try {
+            val expectedArchiveSha256 = fetchReleaseAssetSha256(model)
             download(model.downloadUrl, archive, onProgress)
             require(archive.length() > 1024 * 1024) { "Скачанный архив слишком мал или повреждён" }
+            val actualArchiveSha256 = sha256(archive)
+            require(actualArchiveSha256 == expectedArchiveSha256) {
+                "SHA-256 архива модели не совпадает с контрольной суммой GitHub"
+            }
             extractAllowedFiles(archive, tempDir, model)
             if (model == OfflineModelPackage.RUSSIAN_TTS) verifyCurrentDenisVoice(tempDir)
             validateInstalledFiles(tempDir, model)
-            writeManifest(tempDir, archive)
+            writeManifest(tempDir, archive, actualArchiveSha256)
             targetDir.parentFile?.mkdirs()
             backupDir.deleteRecursively()
             if (targetDir.exists() && !targetDir.renameTo(backupDir)) {
@@ -68,6 +76,57 @@ class OfflineModelInstaller(context: Context) {
         } finally {
             archive.delete()
         }
+    }
+
+    private fun fetchReleaseAssetSha256(model: OfflineModelPackage): String {
+        val address = "https://api.github.com/repos/k2-fsa/sherpa-onnx/releases/tags/${model.releaseTag}"
+        val connection = (URL(address).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 20000
+            readTimeout = 30000
+            instanceFollowRedirects = true
+            requestMethod = "GET"
+            setRequestProperty("Accept", "application/vnd.github+json")
+            setRequestProperty("X-GitHub-Api-Version", "2022-11-28")
+            setRequestProperty("User-Agent", "OpenJarvis-Mobile/0.1")
+        }
+        try {
+            connection.connect()
+            require(connection.responseCode in 200..299) {
+                "Не удалось получить контрольную сумму модели от GitHub (HTTP ${connection.responseCode})"
+            }
+            val body = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+            val assets = org.json.JSONObject(body).getJSONArray("assets")
+            for (index in 0 until assets.length()) {
+                val asset = assets.getJSONObject(index)
+                if (asset.optString("name") == model.archiveName) {
+                    val digest = asset.optString("digest")
+                    require(digest.startsWith("sha256:")) {
+                        "GitHub не опубликовал SHA-256 для ${model.archiveName}"
+                    }
+                    val hash = digest.substringAfter(':').lowercase(java.util.Locale.ROOT)
+                    require(hash.matches(Regex("[0-9a-f]{64}"))) {
+                        "GitHub вернул некорректную контрольную сумму модели"
+                    }
+                    return hash
+                }
+            }
+            error("Архив ${model.archiveName} не найден в релизе GitHub")
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun sha256(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().buffered().use { input ->
+            val buffer = ByteArray(64 * 1024)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                digest.update(buffer, 0, count)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
     private fun download(
@@ -250,19 +309,9 @@ class OfflineModelInstaller(context: Context) {
         return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
-    private fun writeManifest(directory: File, archive: File) {
-        val digest = MessageDigest.getInstance("SHA-256")
-        archive.inputStream().buffered().use { input ->
-            val buffer = ByteArray(64 * 1024)
-            while (true) {
-                val count = input.read(buffer)
-                if (count < 0) break
-                digest.update(buffer, 0, count)
-            }
-        }
-        val sha256 = digest.digest().joinToString("") { "%02x".format(it) }
+    private fun writeManifest(directory: File, archive: File, verifiedSha256: String) {
         File(directory, "INSTALL_MANIFEST.txt").writeText(
-            "archive=${archive.name}\nsize=${archive.length()}\nsha256=$sha256\n",
+            "archive=${archive.name}\nsize=${archive.length()}\nsha256=$verifiedSha256\n",
             Charsets.UTF_8
         )
     }
