@@ -174,8 +174,7 @@ class SherpaOfflineTts(context: Context) {
 
     fun isReady(): Boolean =
         java.io.File(modelDir, "ru_RU-denis-medium.onnx").isFile &&
-        java.io.File(modelDir, "tokens.txt").isFile &&
-        java.io.File(modelDir, "espeak-ng-data").isDirectory
+        java.io.File(modelDir, "tokens.txt").isFile
 
     @Synchronized
     fun speak(text: String) {
@@ -232,8 +231,7 @@ class SherpaOfflineTts(context: Context) {
             model = OfflineTtsModelConfig(
                 vits = OfflineTtsVitsModelConfig(
                     model = java.io.File(modelDir, "ru_RU-denis-medium.onnx").absolutePath,
-                    tokens = java.io.File(modelDir, "tokens.txt").absolutePath,
-                    dataDir = java.io.File(modelDir, "espeak-ng-data").absolutePath
+                    tokens = java.io.File(modelDir, "tokens.txt").absolutePath
                 ),
                 numThreads = 1,
                 debug = false,
