@@ -58,6 +58,8 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private var apiEndpoint by mutableStateOf("http://127.0.0.1:8000/v1/chat/completions")
     private var apiModel by mutableStateOf("auto")
     private var agentBusy by mutableStateOf(false)
+    private var modelInstallBusy by mutableStateOf(false)
+    private var modelInstallStatus by mutableStateOf("Офлайн-модели ещё не загружены")
     private val mainHandler = Handler(Looper.getMainLooper())
     private var ttsReady = false
     private val offlineAsr by lazy { SherpaOfflineAsr(applicationContext) }
@@ -165,6 +167,18 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                             Text("🎙  ГОВОРИТЬ С JARVIS")
                         }
                         Spacer(Modifier.height(10.dp))
+                        Text(modelInstallStatus, color = Color(0xFF9DB5CC), fontSize = 12.sp)
+                        OutlinedButton(
+                            onClick = { installOfflineModel(OfflineModelPackage.RUSSIAN_ASR) },
+                            enabled = !modelInstallBusy,
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("ЗАГРУЗИТЬ ОФЛАЙН-РАСПОЗНАВАНИЕ (~26 МБ)") }
+                        OutlinedButton(
+                            onClick = { installOfflineModel(OfflineModelPackage.RUSSIAN_TTS) },
+                            enabled = !modelInstallBusy,
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("ЗАГРУЗИТЬ РУССКИЙ ГОЛОС (~63 МБ)") }
+                        Spacer(Modifier.height(10.dp))
                         OutlinedButton(
                             onClick = {
                                 statusText = "Открой специальный доступ Jarvis и включи службу вручную"
@@ -194,6 +208,38 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 statusText = "Русский голос TTS не установлен на устройстве"
             }
         }
+    }
+
+    private fun installOfflineModel(model: OfflineModelPackage) {
+        if (modelInstallBusy) return
+        modelInstallBusy = true
+        modelInstallStatus = "Подготовка загрузки..."
+        Thread {
+            val result = runCatching {
+                OfflineModelInstaller(applicationContext).install(model) { downloaded, total ->
+                    mainHandler.post {
+                        modelInstallStatus = if (total > 0L) {
+                            "Загружено ${downloaded / (1024 * 1024)} из ${total / (1024 * 1024)} МБ"
+                        } else {
+                            "Загружено ${downloaded / (1024 * 1024)} МБ"
+                        }
+                    }
+                }
+            }
+            mainHandler.post {
+                modelInstallBusy = false
+                result.onSuccess {
+                    modelInstallStatus = when (model) {
+                        OfflineModelPackage.RUSSIAN_ASR -> "Русское офлайн-распознавание установлено"
+                        OfflineModelPackage.RUSSIAN_TTS -> "Русский офлайн-голос установлен"
+                    }
+                    respond(modelInstallStatus)
+                }.onFailure { error ->
+                    modelInstallStatus = "Не удалось установить модель: ${error.message ?: "ошибка"}"
+                    respond(modelInstallStatus)
+                }
+            }
+        }.start()
     }
 
     private fun startVoiceInput() {
