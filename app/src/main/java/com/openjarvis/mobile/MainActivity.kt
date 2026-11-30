@@ -126,7 +126,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                                     "Выключить камеру", "Принять", "Отменить", "Включить звук",
                                     "Выключить звук", "Увеличить яркость", "Уменьшить яркость",
                                     "Максимальная яркость", "Минимальная яркость", "Давление в шинах"
-                                ).mapIndexed { index, item -> "${index + 1}. $item" }.joinToString("\\n"),
+                                ).mapIndexed { index, item -> "${index + 1}. $item" }.joinToString("\n"),
                                 color = Color.White,
                                 fontSize = 13.sp,
                                 modifier = Modifier.fillMaxWidth()
