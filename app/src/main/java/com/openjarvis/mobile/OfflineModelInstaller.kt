@@ -307,7 +307,7 @@ class OfflineModelInstaller(context: Context) {
 
     private fun writeManifest(directory: File, archive: File, verifiedSha256: String, upstreamVerified: Boolean) {
         File(directory, "INSTALL_MANIFEST.txt").writeText(
-            "archive=${archive.name}\nsize=${archive.length()}\nsha256=$verifiedSha256\n",
+            "archive=${archive.name}\nsize=${archive.length()}\nsha256=$verifiedSha256\nupstream_sha256_verified=$upstreamVerified\n",
             Charsets.UTF_8
         )
     }
