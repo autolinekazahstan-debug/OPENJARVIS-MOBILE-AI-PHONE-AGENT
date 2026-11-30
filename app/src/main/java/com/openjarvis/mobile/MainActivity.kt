@@ -251,7 +251,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             respond("Офлайн-модель русского распознавания ещё не установлена. После её загрузки голосовые команды будут работать без интернета.")
             return
         }
-        statusText = "Слушаю команду до 6 секунд..."
+        statusText = "Слушаю команду до 8 секунд..."
         Thread {
             val result = runCatching {
                 val samples = offlineAsr.recordSamples(maxDurationMs = 8000)
