@@ -265,7 +265,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         statusText = "Слушаю команду до 6 секунд..."
         Thread {
             val result = runCatching {
-                val samples = offlineAsr.recordSamples(durationMs = 6000)
+                val samples = offlineAsr.recordSamples(maxDurationMs = 8000)
                 offlineAsr.transcribe(samples)
             }
             mainHandler.post {
