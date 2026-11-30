@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-VERSION="${SHERPA_ONNX_VERSION:-2.0.3}"
+VERSION="2.0.3"
 DESTINATION="${1:-app/libs}"
 FILE="$DESTINATION/sherpa-onnx-$VERSION.aar"
 URL="https://github.com/k2-fsa/sherpa-onnx/releases/download/v$VERSION/sherpa-onnx-$VERSION.aar"
