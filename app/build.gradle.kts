@@ -36,6 +36,8 @@ android {
 dependencies {
     // Pinned offline speech runtime; downloaded by scripts/fetch_sherpa_onnx.sh before final packaging.
     implementation(files("libs/sherpa-onnx-2.0.3.aar"))
+    // Official Android text frontend used by sherpa-onnx's own TTS engine sample.
+    implementation("com.github.csukuangfj.piper-phonemize:piper-phonemize:v1.6.1")
     implementation("org.apache.commons:commons-compress:1.28.0")
     testImplementation("junit:junit:4.13.2")
     val composeBom = platform("androidx.compose:compose-bom:2024.12.01")
