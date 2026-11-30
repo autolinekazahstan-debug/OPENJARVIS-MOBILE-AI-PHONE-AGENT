@@ -11,6 +11,8 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
+        // Required by the official sherpa-onnx Android Piper TTS sample.
+        maven { url = uri("https://jitpack.io") }
     }
 }
 
