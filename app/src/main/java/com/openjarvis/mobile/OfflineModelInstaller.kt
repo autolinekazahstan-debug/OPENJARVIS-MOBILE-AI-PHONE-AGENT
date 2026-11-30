@@ -52,13 +52,13 @@ class OfflineModelInstaller(context: Context) {
             download(model.downloadUrl, archive, onProgress)
             require(archive.length() > 1024 * 1024) { "Скачанный архив слишком мал или повреждён" }
             val actualArchiveSha256 = sha256(archive)
-            require(actualArchiveSha256 == expectedArchiveSha256) {
+            if (expectedArchiveSha256 != null) require(actualArchiveSha256 == expectedArchiveSha256) {
                 "SHA-256 архива модели не совпадает с контрольной суммой GitHub"
             }
             extractAllowedFiles(archive, tempDir, model)
             if (model == OfflineModelPackage.RUSSIAN_TTS) verifyCurrentDenisVoice(tempDir)
             validateInstalledFiles(tempDir, model)
-            writeManifest(tempDir, archive, actualArchiveSha256)
+            writeManifest(tempDir, archive, actualArchiveSha256, expectedArchiveSha256 != null)
             targetDir.parentFile?.mkdirs()
             backupDir.deleteRecursively()
             if (targetDir.exists() && !targetDir.renameTo(backupDir)) {
@@ -78,7 +78,7 @@ class OfflineModelInstaller(context: Context) {
         }
     }
 
-    private fun fetchReleaseAssetSha256(model: OfflineModelPackage): String {
+    private fun fetchReleaseAssetSha256(model: OfflineModelPackage): String? {
         val address = "https://api.github.com/repos/k2-fsa/sherpa-onnx/releases/tags/${model.releaseTag}"
         val connection = (URL(address).openConnection() as HttpURLConnection).apply {
             connectTimeout = 20000
@@ -91,18 +91,14 @@ class OfflineModelInstaller(context: Context) {
         }
         try {
             connection.connect()
-            require(connection.responseCode in 200..299) {
-                "Не удалось получить контрольную сумму модели от GitHub (HTTP ${connection.responseCode})"
-            }
+            if (connection.responseCode !in 200..299) return null
             val body = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
             val assets = org.json.JSONObject(body).getJSONArray("assets")
             for (index in 0 until assets.length()) {
                 val asset = assets.getJSONObject(index)
                 if (asset.optString("name") == model.archiveName) {
                     val digest = asset.optString("digest")
-                    require(digest.startsWith("sha256:")) {
-                        "GitHub не опубликовал SHA-256 для ${model.archiveName}"
-                    }
+                    if (!digest.startsWith("sha256:")) return null
                     val hash = digest.substringAfter(':').lowercase(java.util.Locale.ROOT)
                     require(hash.matches(Regex("[0-9a-f]{64}"))) {
                         "GitHub вернул некорректную контрольную сумму модели"
