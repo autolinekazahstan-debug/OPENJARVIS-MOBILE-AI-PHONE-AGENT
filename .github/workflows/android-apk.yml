@@ -36,7 +36,10 @@ jobs:
           yes | "$SDKMANAGER" --licenses >/dev/null
           "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0"
 
-      - name: Download pinned sherpa-onnx Android runtime\n        run: bash scripts/fetch_sherpa_onnx.sh\n\n      - name: Build debug APK
+      - name: Download pinned sherpa-onnx Android runtime
+        run: bash scripts/fetch_sherpa_onnx.sh
+
+      - name: Build debug APK
         run: gradle --no-daemon assembleDebug
 
       - name: Upload APK
