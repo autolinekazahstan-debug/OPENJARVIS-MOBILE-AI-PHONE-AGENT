@@ -109,7 +109,7 @@ class OfflineModelInstaller(context: Context) {
                     return hash
                 }
             }
-            error("Файл $assetName не найден в релизе GitHub")
+            return null
         } finally {
             connection.disconnect()
         }
