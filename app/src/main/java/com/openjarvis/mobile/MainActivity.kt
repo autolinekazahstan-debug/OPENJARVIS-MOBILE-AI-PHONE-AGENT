@@ -129,7 +129,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                         }
                         Spacer(Modifier.height(10.dp))
                         Text(
-                            if (assistantLanguage == "kk") "Қазақша жауап беру үшін құрылғыда қазақша TTS дауысы орнатылуы керек." else "Выбери язык голосовых ответов.",
+                            if (assistantLanguage == "kk") "Қазақша жауап үшін құрылғыда қазақша TTS дауысы керек. Ескерту: қазіргі офлайн ASR моделі тек орыс тілін таниды; қазақша сөйлеуді тану моделі әлі қосылмаған." else "Выбери язык голосовых ответов. Встроенное офлайн-распознавание сейчас работает на русском языке.",
                             color = Color(0xFF9DB5CC), fontSize = 12.sp
                         )
                         Spacer(Modifier.height(22.dp))
