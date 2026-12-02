@@ -5,6 +5,26 @@ import org.junit.Test
 
 class VoiceCommandNormalizerTest {
     @Test
+    fun goodbyePhraseIsRecognizedOnlyAsAStandalonePhrase() {
+        assertEquals(true, VoiceCommandNormalizer.isGoodbye("Пока, Джарвис!"))
+        assertEquals(true, VoiceCommandNormalizer.isGoodbye("До свидания, Джарвис"))
+        assertEquals(true, VoiceCommandNormalizer.isGoodbye("Сау бол, Джарвис"))
+        assertEquals(false, VoiceCommandNormalizer.isGoodbye("Пока не выключай музыку"))
+        assertEquals(false, VoiceCommandNormalizer.isGoodbye("Пока"))
+    }
+
+    @Test
+    fun tvAndMovieNaturalPhrasesResolveToTheirApps() {
+        listOf("Включи ТВ", "Включи канал", "Включи каналы", "Открой OTTPlayer").forEach {
+            assertEquals(VoiceCommandAction.TV_ON, VoiceCommandRouter.resolve(VoiceCommandNormalizer.normalize(it)))
+        }
+        listOf("Включи кино", "Включи фильм", "Включи фильмы", "Открой Zona", "Запусти Lift").forEach {
+            assertEquals(VoiceCommandAction.MOVIES_ON, VoiceCommandRouter.resolve(VoiceCommandNormalizer.normalize(it)))
+        }
+    }
+
+
+    @Test
     fun allApprovedCommandsAreRecognized() {
         val commands = listOf(
             "Включить радио", "Включить ТВ", "Включить кино", "Включить Bluetooth музыку", "Включить телефон",
