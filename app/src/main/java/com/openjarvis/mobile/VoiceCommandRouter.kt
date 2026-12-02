@@ -8,7 +8,7 @@ enum class VoiceCommandAction {
     RADIO_ON, BLUETOOTH_MUSIC_ON, PHONE_ON, NAVIGATOR_ON,
     RADIO_OFF, BLUETOOTH_MUSIC_OFF, PHONE_OFF, NAVIGATOR_OFF,
     YOUTUBE_ON, YOUTUBE_OFF, TV_ON, MOVIES_ON, HOME, SPLIT_SCREEN,
-    MUSIC_ON, MUSIC_OFF, PREVIOUS_TRACK, NEXT_TRACK,
+    MUSIC_ON, MUSIC_OFF, PREVIOUS_TRACK, NEXT_TRACK, NEXT_CHANNEL, PREVIOUS_CHANNEL,
     VOLUME_UP, VOLUME_DOWN, PLAY, STOP, SCREEN_OFF, SCREEN_ON,
     CAMERA_ON, CAMERA_OFF, ACCEPT, CANCEL, SOUND_ON, SOUND_OFF,
     BRIGHTNESS_UP, BRIGHTNESS_DOWN, BRIGHTNESS_MAX, BRIGHTNESS_MIN, TIRE_PRESSURE
@@ -34,6 +34,8 @@ object VoiceCommandRouter {
         "выключить музыку" to VoiceCommandAction.MUSIC_OFF,
         "предыдущая песня" to VoiceCommandAction.PREVIOUS_TRACK,
         "следующая песня" to VoiceCommandAction.NEXT_TRACK,
+        "следующий канал" to VoiceCommandAction.NEXT_CHANNEL,
+        "предыдущий канал" to VoiceCommandAction.PREVIOUS_CHANNEL,
         "увеличить громкость" to VoiceCommandAction.VOLUME_UP,
         "уменьшить громкость" to VoiceCommandAction.VOLUME_DOWN,
         "воспроизвести" to VoiceCommandAction.PLAY,
