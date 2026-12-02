@@ -142,7 +142,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                         OutlinedButton(
                             onClick = { showCommandList = !showCommandList },
                             modifier = Modifier.fillMaxWidth()
-                        ) { Text(if (showCommandList) "СКРЫТЬ СПИСОК КОМАНД" else "ПОКАЗАТЬ 33 КОМАНДЫ") }
+                        ) { Text(if (showCommandList) "СКРЫТЬ СПИСОК КОМАНД" else "ПОКАЗАТЬ 37 КОМАНД") }
                         if (showCommandList) {
                             Text(
                                 listOf(
@@ -155,7 +155,9 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                                     "Выключить экран", "Включить экран", "Включить камеру",
                                     "Выключить камеру", "Принять", "Отменить", "Включить звук",
                                     "Выключить звук", "Увеличить яркость", "Уменьшить яркость",
-                                    "Максимальная яркость", "Минимальная яркость", "Давление в шинах"
+                                    "Максимальная яркость", "Минимальная яркость", "Давление в шинах",
+                                    "Включить музыку", "Выключить музыку", "Включить ТВ (OttPlayer)",
+                                    "Включить кино", "Следующий канал (OttPlayer)", "Предыдущий канал (OttPlayer)"
                                 ).mapIndexed { index, item -> "${index + 1}. $item" }.joinToString("\n"),
                                 color = Color.White,
                                 fontSize = 13.sp,
@@ -164,7 +166,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                         }
                         Spacer(Modifier.height(14.dp))
                         Text(
-                            "После запуска можно выйти из CAR JARVIS VOICE и открыть карты, YouTube или музыку. Служба продолжит ожидать фразу «Привет, Джарвис» в фоне. После пробуждения окно появится поверх текущего приложения; повторять имя перед каждой командой не нужно.",
+                            "После запуска можно выйти из CAR JARVIS VOICE и открыть карты, YouTube, OttPlayer или музыку. Служба продолжит ожидать фразу «Привет, Джарвис» в фоне. После пробуждения окно появится поверх текущего приложения; повторять имя перед каждой командой не нужно.",
                             color = Color(0xFFB8CDE0),
                             fontSize = 14.sp,
                             modifier = Modifier.fillMaxWidth()
@@ -373,6 +375,8 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             VoiceCommandAction.MUSIC_OFF -> sendMediaKey(KeyEvent.KEYCODE_MEDIA_PAUSE, "Команда остановки музыки отправлена активному медиаплееру.")
             VoiceCommandAction.PREVIOUS_TRACK -> sendMediaKey(KeyEvent.KEYCODE_MEDIA_PREVIOUS, "Команда перехода к предыдущей песне отправлена. Фактическое переключение зависит от активного медиаплеера.")
             VoiceCommandAction.NEXT_TRACK -> sendMediaKey(KeyEvent.KEYCODE_MEDIA_NEXT, "Команда перехода к следующей песне отправлена. Фактическое переключение зависит от активного медиаплеера.")
+            VoiceCommandAction.NEXT_CHANNEL -> sendMediaKey(KeyEvent.KEYCODE_CHANNEL_UP, "Команда следующего канала отправлена OttPlayer. Переключение зависит от поддержки этой клавиши приложением.")
+            VoiceCommandAction.PREVIOUS_CHANNEL -> sendMediaKey(KeyEvent.KEYCODE_CHANNEL_DOWN, "Команда предыдущего канала отправлена OttPlayer. Переключение зависит от поддержки этой клавиши приложением.")
             VoiceCommandAction.VOLUME_UP -> adjustVolume(AudioManager.ADJUST_RAISE)
             VoiceCommandAction.VOLUME_DOWN -> adjustVolume(AudioManager.ADJUST_LOWER)
             VoiceCommandAction.PLAY -> sendMediaKey(KeyEvent.KEYCODE_MEDIA_PLAY, "Команда воспроизведения отправлена; проверь, что активный плеер её принял.")
@@ -410,11 +414,11 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             "wi-fi" in text || "вай фай" in text || "вайфай" in text || "блютуз" in text || "bluetooth" in text ->
                 openConnectivityPanel()
             text in listOf("список команд", "покажи список команд", "какие команды ты знаешь") ->
-                respond("Доступны 33 команды. Открой кнопку «Показать 33 команды» на главном экране Jarvis.")
+                respond("Доступны 37 команд. Открой кнопку «Показать 37 команд» на главном экране Jarvis.")
             else -> {
                 val app = findApp(text)
                 if (app != null) launchApp(app.first, app.second)
-                else respond("Эту свободную фразу я пока не поддерживаю. Я работаю без облака и распознаю 33 утверждённые команды. Скажи «Покажи список команд».")
+                else respond("Эту свободную фразу я пока не поддерживаю. Я работаю без облака и распознаю 37 утверждённых команд. Скажи «Покажи список команд».")
             }
         }
     }
