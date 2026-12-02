@@ -152,6 +152,7 @@ class VoiceListeningService : Service() {
         } finally {
             releaseAudio()
             running.set(false)
+            stopSelf()
         }
     }
 
@@ -324,6 +325,7 @@ class VoiceListeningService : Service() {
         runCatching { recorder?.stop() }
     }
 
+    @Suppress("DEPRECATION")
     private fun releaseAudio() {
         runCatching { recorder?.stop() }
         recorder?.release()
@@ -336,7 +338,11 @@ class VoiceListeningService : Service() {
         asr = null
         tts?.close()
         tts = null
-        if (Build.VERSION.SDK_INT >= 24) stopForeground(STOP_FOREGROUND_REMOVE) else @Suppress("DEPRECATION") stopForeground(true)
+        if (Build.VERSION.SDK_INT >= 24) {
+            stopForeground(STOP_FOREGROUND_REMOVE)
+        } else {
+            stopForeground(true)
+        }
     }
 
     override fun onDestroy() {
