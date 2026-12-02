@@ -1,17 +1,17 @@
 package com.openjarvis.mobile
 
 /**
- * Deterministic dispatch table for the user's fixed command set.
+ * Deterministic dispatch table for the user's approved Russian voice commands.
  * No LLM, network connection, or free-form parser is involved in these actions.
  */
 enum class VoiceCommandAction {
     RADIO_ON, BLUETOOTH_MUSIC_ON, PHONE_ON, NAVIGATOR_ON,
     RADIO_OFF, BLUETOOTH_MUSIC_OFF, PHONE_OFF, NAVIGATOR_OFF,
     YOUTUBE_ON, YOUTUBE_OFF, HOME, SPLIT_SCREEN,
-    PREVIOUS_TRACK, NEXT_TRACK, VOLUME_UP, VOLUME_DOWN,
-    PLAY, STOP, SCREEN_OFF, SCREEN_ON, CAMERA_ON, CAMERA_OFF,
-    ACCEPT, CANCEL, SOUND_ON, SOUND_OFF, BRIGHTNESS_UP,
-    BRIGHTNESS_DOWN, BRIGHTNESS_MAX, BRIGHTNESS_MIN, TIRE_PRESSURE
+    MUSIC_ON, MUSIC_OFF, PREVIOUS_TRACK, NEXT_TRACK,
+    VOLUME_UP, VOLUME_DOWN, PLAY, STOP, SCREEN_OFF, SCREEN_ON,
+    CAMERA_ON, CAMERA_OFF, ACCEPT, CANCEL, SOUND_ON, SOUND_OFF,
+    BRIGHTNESS_UP, BRIGHTNESS_DOWN, BRIGHTNESS_MAX, BRIGHTNESS_MIN, TIRE_PRESSURE
 }
 
 object VoiceCommandRouter {
@@ -28,6 +28,8 @@ object VoiceCommandRouter {
         "выключить youtube" to VoiceCommandAction.YOUTUBE_OFF,
         "главный экран" to VoiceCommandAction.HOME,
         "разделение экрана" to VoiceCommandAction.SPLIT_SCREEN,
+        "включить музыку" to VoiceCommandAction.MUSIC_ON,
+        "выключить музыку" to VoiceCommandAction.MUSIC_OFF,
         "предыдущая песня" to VoiceCommandAction.PREVIOUS_TRACK,
         "следующая песня" to VoiceCommandAction.NEXT_TRACK,
         "увеличить громкость" to VoiceCommandAction.VOLUME_UP,
@@ -50,6 +52,5 @@ object VoiceCommandRouter {
     )
 
     fun resolve(normalizedCommand: String): VoiceCommandAction? = actions[normalizedCommand]
-
     fun supportedCommands(): Set<String> = actions.keys
 }
