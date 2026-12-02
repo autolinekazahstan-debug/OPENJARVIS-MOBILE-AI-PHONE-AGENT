@@ -181,6 +181,13 @@ class VoiceListeningService : Service() {
     private fun processUtterance(samples: FloatArray) {
         val recognized = asr?.transcribe(samples)?.trim().orEmpty()
         if (recognized.isBlank()) return
+        if (VoiceCommandNormalizer.isGoodbye(recognized)) {
+            speak(if (isKazakh()) "Сау болыңыз, мырза." else "До свидания, сэр.")
+            if (::overlay.isInitialized) overlay.hide()
+            stopListening()
+            stopSelf()
+            return
+        }
         val event = wakeController?.onUtterance(recognized, android.os.SystemClock.elapsedRealtime())
             ?: return
         when (event.type) {
@@ -396,10 +403,12 @@ class VoiceListeningService : Service() {
         val launcherIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
         val installed = packageManager.queryIntentActivities(launcherIntent, 0)
         val preferred = installed.firstOrNull { it.activityInfo.packageName in preferredPackages }
-        val byLabel = installed.firstOrNull { info ->
-            val label = packageManager.getApplicationLabel(info.activityInfo.applicationInfo)
-                .toString().lowercase(java.util.Locale.ROOT)
-            labelMatches.any { label.contains(it) }
+        val byLabel = labelMatches.firstNotNullOfOrNull { wanted ->
+            installed.firstOrNull { info ->
+                val label = packageManager.getApplicationLabel(info.activityInfo.applicationInfo)
+                    .toString().lowercase(java.util.Locale.ROOT)
+                label.contains(wanted)
+            }
         }
         val target = preferred ?: byLabel
             ?: return "$displayName не найдено. Установи приложение и повтори команду"
