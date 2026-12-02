@@ -74,7 +74,7 @@ class VoiceCommandNormalizerTest {
         val actions = commands.map { command ->
             VoiceCommandRouter.resolve(VoiceCommandNormalizer.normalize(command))
         }
-        assertEquals(31, VoiceCommandRouter.supportedCommands().size)
+        assertEquals(33, VoiceCommandRouter.supportedCommands().size)
         assertEquals(31, actions.toSet().size)
         assertEquals(31, actions.count { it != null })
     }
@@ -95,4 +95,14 @@ class VoiceCommandNormalizerTest {
         )
     }
 
+}
+
+
+class AddedMusicVoiceCommandsTest {
+    @Test fun newMusicCommandsResolveToMediaActions() {
+        assertEquals(VoiceCommandAction.MUSIC_ON, VoiceCommandRouter.resolve(VoiceCommandNormalizer.normalize("Включить музыку")))
+        assertEquals(VoiceCommandAction.MUSIC_OFF, VoiceCommandRouter.resolve(VoiceCommandNormalizer.normalize("Выключить музыку")))
+        assertEquals(VoiceCommandAction.NEXT_TRACK, VoiceCommandRouter.resolve(VoiceCommandNormalizer.normalize("Следующая песня")))
+        assertEquals(VoiceCommandAction.PREVIOUS_TRACK, VoiceCommandRouter.resolve(VoiceCommandNormalizer.normalize("Предыдущая песня")))
+    }
 }
