@@ -267,6 +267,8 @@ class VoiceListeningService : Service() {
             VoiceCommandAction.NAVIGATOR_ON -> "Навигаторды ашып жатырмын."
             VoiceCommandAction.NAVIGATOR_OFF, VoiceCommandAction.YOUTUBE_OFF, VoiceCommandAction.HOME -> "Басты экранға қайтып жатырмын."
             VoiceCommandAction.YOUTUBE_ON -> "YouTube ашып жатырмын."
+            VoiceCommandAction.TV_ON -> "Телеарналарды ашып жатырмын."
+            VoiceCommandAction.MOVIES_ON -> "Кино қолданбасын ашып жатырмын."
             VoiceCommandAction.SPLIT_SCREEN -> "Экранды бөлу режимін қосып жатырмын."
             VoiceCommandAction.PREVIOUS_TRACK -> "Алдыңғы әнге ауыстырамын."
             VoiceCommandAction.NEXT_TRACK -> "Келесі әнге ауыстырамын."
@@ -318,6 +320,18 @@ class VoiceListeningService : Service() {
             VoiceCommandAction.HOME, VoiceCommandAction.YOUTUBE_OFF, VoiceCommandAction.NAVIGATOR_OFF ->
                 if (JarvisAccessibilityService.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_HOME)) "Возвращаюсь на главный экран" else "Включи службу специальных возможностей Jarvis"
             VoiceCommandAction.YOUTUBE_ON -> launch("com.google.android.youtube", "Открываю YouTube")
+            VoiceCommandAction.TV_ON -> launchInstalledApp(
+                listOf("es.ottplayer.tv", "com.ottplayer.tv", "com.ottplayer"),
+                listOf("ott player", "ottplayer"),
+                "OTT Player",
+                "Открываю OTT Player"
+            )
+            VoiceCommandAction.MOVIES_ON -> launchInstalledApp(
+                listOf("ru.zona.app", "com.zona", "ru.zona"),
+                listOf("zona", "зона", "лифт", "lift"),
+                "Zona или Лифт",
+                "Открываю приложение для фильмов"
+            )
             VoiceCommandAction.NAVIGATOR_ON -> launch("com.google.android.apps.maps", "Открываю навигатор")
             VoiceCommandAction.CAMERA_ON -> launchCamera()
             VoiceCommandAction.CAMERA_OFF -> if (JarvisAccessibilityService.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK)) "Закрываю камеру" else "Не удалось закрыть камеру"
@@ -371,6 +385,32 @@ class VoiceListeningService : Service() {
                 if (wake.isHeld) wake.release()
             }
         }.getOrElse { "Android не разрешил разбудить экран" }
+    }
+
+    private fun launchInstalledApp(
+        preferredPackages: List<String>,
+        labelMatches: List<String>,
+        displayName: String,
+        successMessage: String
+    ): String {
+        val launcherIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val installed = packageManager.queryIntentActivities(launcherIntent, 0)
+        val preferred = installed.firstOrNull { it.activityInfo.packageName in preferredPackages }
+        val byLabel = installed.firstOrNull { info ->
+            val label = packageManager.getApplicationLabel(info.activityInfo.applicationInfo)
+                .toString().lowercase(java.util.Locale.ROOT)
+            labelMatches.any { label.contains(it) }
+        }
+        val target = preferred ?: byLabel
+            ?: return "$displayName не найдено. Установи приложение и повтори команду"
+        val intent = Intent(Intent.ACTION_MAIN)
+            .addCategory(Intent.CATEGORY_LAUNCHER)
+            .setClassName(target.activityInfo.packageName, target.activityInfo.name)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        return runCatching {
+            startActivity(intent)
+            successMessage
+        }.getOrElse { "Android не разрешил открыть $displayName" }
     }
 
     private fun launch(packageName: String, message: String): String {
