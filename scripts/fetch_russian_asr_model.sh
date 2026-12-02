@@ -3,7 +3,7 @@ set -euo pipefail
 MODEL="sherpa-onnx-small-zipformer-ru-2024-09-18"
 ROOT="$MODEL"
 ASSET_DIR="app/src/main/assets/models/asr/$MODEL"
-WORK_DIR="\${RUNNER_TEMP:-/tmp}/car-jarvis-russian-asr"
+WORK_DIR="/tmp/car-jarvis-russian-asr"
 ARCHIVE="$WORK_DIR/$MODEL.tar.bz2"
 VAD="$ASSET_DIR/silero_vad.onnx"
 URL="https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/$MODEL.tar.bz2"
