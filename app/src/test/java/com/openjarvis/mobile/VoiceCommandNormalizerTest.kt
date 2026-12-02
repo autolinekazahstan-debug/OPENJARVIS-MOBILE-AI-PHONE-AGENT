@@ -23,7 +23,6 @@ class VoiceCommandNormalizerTest {
         }
     }
 
-
     @Test
     fun allApprovedCommandsAreRecognized() {
         val commands = listOf(
@@ -38,7 +37,7 @@ class VoiceCommandNormalizerTest {
             "Выключить звук", "Увеличить яркость", "Уменьшить яркость",
             "Максимальная яркость", "Минимальная яркость", "Давление в шинах"
         )
-        assertEquals(33, commands.size)
+        assertEquals(35, commands.size)
         commands.forEach { command ->
             assertEquals(command.lowercase().replace('ё', 'е'), VoiceCommandNormalizer.normalize(command))
         }
@@ -55,20 +54,14 @@ class VoiceCommandNormalizerTest {
 
     @Test
     fun naturalMusicAndYoutubePhrasesResolveToApprovedActions() {
-        assertEquals(
-            VoiceCommandAction.MUSIC_ON,
-            VoiceCommandRouter.resolve(VoiceCommandNormalizer.normalize("Джарвис, включи музыку"))
-        )
-        assertEquals(
-            VoiceCommandAction.YOUTUBE_ON,
-            VoiceCommandRouter.resolve(VoiceCommandNormalizer.normalize("Включи ютуб"))
-        )
+        assertEquals(VoiceCommandAction.MUSIC_ON, VoiceCommandRouter.resolve(VoiceCommandNormalizer.normalize("Джарвис, включи музыку")))
+        assertEquals(VoiceCommandAction.YOUTUBE_ON, VoiceCommandRouter.resolve(VoiceCommandNormalizer.normalize("Включи ютуб")))
     }
 
     @Test
     fun stripsWakeWordBeforeResolvingNaturalCommand() {
         assertEquals("включить музыку", VoiceCommandNormalizer.normalize("Джарвис, включи музыку"))
-        assertEquals(VoiceCommandAction.MUSIC_ON, VoiceCommandRouter.resolve(VoiceCommandNormalizer.normalize("Джарвис, включи музыку")) )
+        assertEquals(VoiceCommandAction.MUSIC_ON, VoiceCommandRouter.resolve(VoiceCommandNormalizer.normalize("Джарвис, включи музыку")))
     }
 
     @Test
@@ -77,6 +70,7 @@ class VoiceCommandNormalizerTest {
         assertEquals("открой калькулятор", normalized)
         assertEquals(null, VoiceCommandRouter.resolve(normalized))
     }
+
     @Test
     fun everyApprovedCommandHasExactlyOneAction() {
         val commands = listOf(
@@ -84,7 +78,7 @@ class VoiceCommandNormalizerTest {
             "Включить навигатор", "Выключить радио", "Выключить Bluetooth музыку",
             "Выключить телефон", "Выключить навигатор", "Включить YouTube",
             "Выключить YouTube", "Главный экран", "Разделение экрана",
-            "Предыдущая песня", "Следующая песня", "Увеличить громкость",
+            "Предыдущая песня", "Следующая песня", "Следующий канал", "Предыдущий канал", "Увеличить громкость",
             "Уменьшить громкость", "Воспроизвести", "Остановить воспроизведение",
             "Выключить экран", "Включить экран", "Включить камеру",
             "Выключить камеру", "Принять", "Отменить", "Включить звук",
@@ -114,9 +108,7 @@ class VoiceCommandNormalizerTest {
             VoiceCommandRouter.resolve(VoiceCommandNormalizer.normalize("Погаси экран"))
         )
     }
-
 }
-
 
 class AddedMusicVoiceCommandsTest {
     @Test fun newMusicCommandsResolveToMediaActions() {
@@ -126,7 +118,6 @@ class AddedMusicVoiceCommandsTest {
         assertEquals(VoiceCommandAction.PREVIOUS_TRACK, VoiceCommandRouter.resolve(VoiceCommandNormalizer.normalize("Предыдущая песня")))
     }
 }
-
 
 class KazakhVoiceAliasesTest {
     @Test
