@@ -74,7 +74,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         tts = TextToSpeech(this, this)
-        modelInstallStatus = offlineModelsStatus()
+        modelInstallStatus = "Подготовка встроенной русской модели распознавания..."
         setContent {
             MaterialTheme(colorScheme = darkColorScheme(
                 primary = Color(0xFF58C7FA),
@@ -111,7 +111,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                         Spacer(Modifier.height(22.dp))
                         Text("ГОЛОСОВОЕ УПРАВЛЕНИЕ БЕЗ КЛЮЧЕЙ", color = Color(0xFF75D7FF), fontSize = 12.sp)
                         Text(
-                            "31 голосовая команда. Распознавание и озвучивание работают локально после загрузки моделей; выполнение отдельных действий зависит от Android, разрешений и возможностей магнитолы.",
+                            "Русское офлайн-распознавание уже встроено в APK. Интернет и ручная загрузка модели не нужны; выполнение отдельных действий зависит от Android, разрешений и возможностей магнитолы.",
                             color = Color(0xFF9DB5CC),
                             fontSize = 13.sp
                         )
@@ -159,11 +159,6 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                         Spacer(Modifier.height(10.dp))
                         Text(modelInstallStatus, color = Color(0xFF9DB5CC), fontSize = 12.sp)
                         OutlinedButton(
-                            onClick = { installOfflineModel(OfflineModelPackage.RUSSIAN_ASR) },
-                            enabled = !modelInstallBusy,
-                            modifier = Modifier.fillMaxWidth()
-                        ) { Text("ЗАГРУЗИТЬ ОФЛАЙН-РАСПОЗНАВАНИЕ") }
-                        OutlinedButton(
                             onClick = { installOfflineModel(OfflineModelPackage.RUSSIAN_TTS) },
                             enabled = !modelInstallBusy,
                             modifier = Modifier.fillMaxWidth()
@@ -195,6 +190,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 }
             }
         }
+        prepareBundledAsr()
     }
 
     override fun onInit(status: Int) {
@@ -208,9 +204,27 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     }
 
     private fun offlineModelsStatus(): String {
-        val asr = if (offlineAsr.isReady()) "распознавание готово" else "распознавание не загружено"
-        val tts = if (offlineTts.isReady()) "голос готов" else "голос не загружен"
+        val asr = if (offlineAsr.isReady()) "русское распознавание встроено и готово" else "встроенная русская модель ещё готовится"
+        val tts = if (offlineTts.isReady()) "голос Piper готов" else "ответ системным голосом Android"
         return "$asr • $tts"
+    }
+
+    private fun prepareBundledAsr() {
+        if (offlineAsr.isReady()) {
+            modelInstallStatus = offlineModelsStatus()
+            return
+        }
+        modelInstallBusy = true
+        Thread {
+            val result = runCatching { offlineAsr.installBundledModel() }
+            mainHandler.post {
+                modelInstallBusy = false
+                modelInstallStatus = result.fold(
+                    onSuccess = { if (it) offlineModelsStatus() else "Не удалось подготовить встроенную русскую модель" },
+                    onFailure = { "Ошибка подготовки встроенной модели: ${it.message ?: "неизвестная ошибка"}" }
+                )
+            }
+        }.start()
     }
 
     private fun installOfflineModel(model: OfflineModelPackage) {
@@ -262,11 +276,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             return
         }
         if (!offlineAsr.isReady()) {
-            respond("Сначала загрузи русскую офлайн-модель распознавания.")
-            return
-        }
-        if (!offlineTts.isReady()) {
-            respond("Сначала загрузи русский офлайн-голос. Без него Джарвис не сможет ответить голосом.")
+            respond("Встроенная русская модель ещё подготавливается. Подожди немного и нажми запуск ещё раз.")
             return
         }
         if (android.os.Build.VERSION.SDK_INT >= 33 &&
