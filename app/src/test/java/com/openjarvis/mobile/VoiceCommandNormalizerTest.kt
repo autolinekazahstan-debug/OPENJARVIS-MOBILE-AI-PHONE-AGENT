@@ -48,7 +48,7 @@ class VoiceCommandNormalizerTest {
     @Test
     fun stripsWakeWordBeforeResolvingNaturalCommand() {
         assertEquals("включить музыку", VoiceCommandNormalizer.normalize("Джарвис, включи музыку"))
-        assertEquals(VoiceCommandAction.BLUETOOTH_MUSIC_ON, VoiceCommandRouter.resolve(VoiceCommandNormalizer.normalize("Джарвис, включи музыку")))
+        assertEquals(VoiceCommandAction.MUSIC_ON, VoiceCommandRouter.resolve(VoiceCommandNormalizer.normalize("Джарвис, включи музыку")) )
     }
 
     @Test
