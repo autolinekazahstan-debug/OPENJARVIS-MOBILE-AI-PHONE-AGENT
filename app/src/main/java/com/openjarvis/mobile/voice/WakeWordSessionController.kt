@@ -25,7 +25,7 @@ class WakeWordSessionController(
     private var inactivityDeadlineMs: Long = 0L
 
     private val greetingWords = setOf(
-        "привет", "здравствуй", "здравствуйте", "эй", "хей",
+        "привет", "здравствуй", "здравствуйте", "эй", "хей", "сәлем", "сәлеметсіз", "қайырлы",
         "hello", "hi", "доброе", "утро", "добрый", "день", "вечер"
     )
 
