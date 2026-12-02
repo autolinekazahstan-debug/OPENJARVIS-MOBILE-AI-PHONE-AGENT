@@ -395,6 +395,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             VoiceCommandAction.BRIGHTNESS_MIN -> setBrightness(10)
             VoiceCommandAction.TIRE_PRESSURE -> respond("Данные о давлении в шинах пока не подключены. Нужен совместимый TPMS или OBD-адаптер.")
             null -> handleAdditionalCommand(command, text)
+            else -> respond("Эта команда пока не поддерживается в текущем режиме.")
         }
     }
 
