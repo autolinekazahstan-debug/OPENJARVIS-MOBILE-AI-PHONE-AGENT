@@ -118,7 +118,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                         OutlinedButton(
                             onClick = { showCommandList = !showCommandList },
                             modifier = Modifier.fillMaxWidth()
-                        ) { Text(if (showCommandList) "СКРЫТЬ СПИСОК КОМАНД" else "ПОКАЗАТЬ 31 КОМАНДУ") }
+                        ) { Text(if (showCommandList) "СКРЫТЬ СПИСОК КОМАНД" else "ПОКАЗАТЬ 33 КОМАНДЫ") }
                         if (showCommandList) {
                             Text(
                                 listOf(
@@ -343,6 +343,8 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             VoiceCommandAction.YOUTUBE_OFF -> performNavigation(GLOBAL_HOME)
             VoiceCommandAction.HOME -> performNavigation(GLOBAL_HOME)
             VoiceCommandAction.SPLIT_SCREEN -> toggleSplitScreen()
+            VoiceCommandAction.MUSIC_ON -> sendMediaKey(KeyEvent.KEYCODE_MEDIA_PLAY, "Включаю музыку в активном медиаплеере. Если плеер не запущен, сначала открой его.")
+            VoiceCommandAction.MUSIC_OFF -> sendMediaKey(KeyEvent.KEYCODE_MEDIA_PAUSE, "Команда остановки музыки отправлена активному медиаплееру.")
             VoiceCommandAction.PREVIOUS_TRACK -> sendMediaKey(KeyEvent.KEYCODE_MEDIA_PREVIOUS, "Команда перехода к предыдущей песне отправлена. Фактическое переключение зависит от активного медиаплеера.")
             VoiceCommandAction.NEXT_TRACK -> sendMediaKey(KeyEvent.KEYCODE_MEDIA_NEXT, "Команда перехода к следующей песне отправлена. Фактическое переключение зависит от активного медиаплеера.")
             VoiceCommandAction.VOLUME_UP -> adjustVolume(AudioManager.ADJUST_RAISE)
@@ -366,7 +368,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         }
     }
 
-    /** Additional convenience intents; the fixed 31 commands above never depend on these fallbacks. */
+    /** Additional convenience intents; the fixed 33 commands above never depend on these fallbacks. */
     private fun handleAdditionalCommand(command: String, text: String) {
         when {
             "настройк" in text -> openSystemSettings()
@@ -382,11 +384,11 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             "wi-fi" in text || "вай фай" in text || "вайфай" in text || "блютуз" in text || "bluetooth" in text ->
                 openConnectivityPanel()
             text in listOf("список команд", "покажи список команд", "какие команды ты знаешь") ->
-                respond("Доступны 31 команды. Открой кнопку «Показать 31 команду» на главном экране Jarvis.")
+                respond("Доступны 33 команды. Открой кнопку «Показать 33 команды» на главном экране Jarvis.")
             else -> {
                 val app = findApp(text)
                 if (app != null) launchApp(app.first, app.second)
-                else respond("Эту свободную фразу я пока не поддерживаю. Я работаю без облака и распознаю 31 утверждённую команду. Скажи «Покажи список команд».")
+                else respond("Эту свободную фразу я пока не поддерживаю. Я работаю без облака и распознаю 33 утверждённые команды. Скажи «Покажи список команд».")
             }
         }
     }
