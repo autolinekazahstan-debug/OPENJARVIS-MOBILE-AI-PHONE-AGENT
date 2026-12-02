@@ -20,6 +20,33 @@ class WakeWordSessionControllerTest {
     }
 
     @Test
+    fun greetingBeforeRussianWakeWordOpensCommandWindow() {
+        val controller = WakeWordSessionController()
+        val event = controller.onUtterance("Привет, Джарвис!", 500L)
+
+        assertEquals(WakeWordSessionController.EventType.WAKE_WORD_DETECTED, event.type)
+        assertEquals(WakeWordSessionController.State.WAITING_FOR_COMMAND, controller.state)
+    }
+
+    @Test
+    fun greetingBeforeLatinJarvisAndCommandExecutesInOnePhrase() {
+        val controller = WakeWordSessionController()
+        val event = controller.onUtterance("Привет, Jarvis, включи музыку", 500L)
+
+        assertEquals(WakeWordSessionController.EventType.COMMAND_READY, event.type)
+        assertEquals("включи музыку", event.command)
+        assertEquals(WakeWordSessionController.State.IDLE, controller.state)
+    }
+
+    @Test
+    fun latinJarvisAloneOpensCommandWindow() {
+        val controller = WakeWordSessionController()
+        val event = controller.onUtterance("Jarvis", 500L)
+
+        assertEquals(WakeWordSessionController.EventType.WAKE_WORD_DETECTED, event.type)
+    }
+
+    @Test
     fun commandWindowExpiresAtDeadline() {
         val controller = WakeWordSessionController(commandWindowMs = 7_000L)
         controller.onUtterance("Джарвис", 100L)
@@ -50,6 +77,15 @@ class WakeWordSessionControllerTest {
     }
 
     @Test
+    fun unrelatedSpeechBeforeWakeWordDoesNotWakeAssistant() {
+        val controller = WakeWordSessionController()
+        val event = controller.onUtterance("Сегодня привет Джарвис", 500L)
+
+        assertEquals(WakeWordSessionController.EventType.IGNORED, event.type)
+        assertEquals(WakeWordSessionController.State.IDLE, controller.state)
+    }
+
+    @Test
     fun commandAtExactDeadlineIsRejectedAndSessionExpires() {
         val controller = WakeWordSessionController(commandWindowMs = 7_000L)
         controller.onUtterance("Джарвис", 1_000L)
@@ -71,5 +107,4 @@ class WakeWordSessionControllerTest {
         assertEquals(WakeWordSessionController.EventType.WAKE_WORD_DETECTED, nextWake.type)
         assertEquals(WakeWordSessionController.State.WAITING_FOR_COMMAND, controller.state)
     }
-
 }
