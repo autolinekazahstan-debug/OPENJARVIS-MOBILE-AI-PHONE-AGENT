@@ -106,3 +106,51 @@ class AddedMusicVoiceCommandsTest {
         assertEquals(VoiceCommandAction.PREVIOUS_TRACK, VoiceCommandRouter.resolve(VoiceCommandNormalizer.normalize("Предыдущая песня")))
     }
 }
+
+
+class KazakhVoiceAliasesTest {
+    @Test
+    fun kazakhCommandPhrasesNormalizeToExistingRussianActionIds() {
+        val pairs = mapOf(
+            "радионы қос" to "включить радио",
+            "bluetooth музыкасын қос" to "включить bluetooth музыку",
+            "телефонды қос" to "включить телефон",
+            "навигаторды қос" to "включить навигатор",
+            "радионы өшір" to "выключить радио",
+            "bluetooth музыкасын өшір" to "выключить bluetooth музыку",
+            "телефонды өшір" to "выключить телефон",
+            "навигаторды өшір" to "выключить навигатор",
+            "ютубты қос" to "включить youtube",
+            "ютубты өшір" to "выключить youtube",
+            "басты экран" to "главный экран",
+            "экранды бөл" to "разделение экрана",
+            "алдыңғы ән" to "предыдущая песня",
+            "келесі ән" to "следующая песня",
+            "дыбысты көтер" to "увеличить громкость",
+            "дыбысты азайт" to "уменьшить громкость",
+            "ойнат" to "воспроизвести",
+            "ойнатуды тоқтат" to "остановить воспроизведение",
+            "экранды өшір" to "выключить экран",
+            "экранды қос" to "включить экран",
+            "камераны қос" to "включить камеру",
+            "камераны өшір" to "выключить камеру",
+            "қабылда" to "принять",
+            "болдырма" to "отменить",
+            "дыбысты қос" to "включить звук",
+            "дыбысты өшір" to "выключить звук",
+            "жарықтықты арттыр" to "увеличить яркость",
+            "жарықтықты азайт" to "уменьшить яркость",
+            "ең жоғары жарықтық" to "максимальная яркость",
+            "ең төмен жарықтық" to "минимальная яркость",
+            "шиналардағы қысым" to "давление в шинах"
+        )
+        assertEquals(31, pairs.size)
+        pairs.forEach { (kazakh, russianCanonical) ->
+            assertEquals(russianCanonical, VoiceCommandNormalizer.normalize(kazakh))
+            assertEquals(
+                VoiceCommandRouter.resolve(russianCanonical),
+                VoiceCommandRouter.resolve(VoiceCommandNormalizer.normalize(kazakh))
+            )
+        }
+    }
+}
