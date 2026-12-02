@@ -47,6 +47,7 @@ class VoiceListeningService : Service() {
     private var tts: SherpaOfflineTts? = null
     private var wakeController: WakeWordSessionController? = null
     private var wakeLock: PowerManager.WakeLock? = null
+    private lateinit var overlay: JarvisOverlayController
     @Volatile private var speaking = false
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -80,6 +81,7 @@ class VoiceListeningService : Service() {
 
     private fun listenLoop() {
         try {
+            overlay = JarvisOverlayController(applicationContext)
             asr = SherpaOfflineAsr(applicationContext)
             tts = SherpaOfflineTts(applicationContext)
             if (asr?.isReady() != true) {
@@ -134,6 +136,12 @@ class VoiceListeningService : Service() {
                     if (count > 0) offset += count
                 }
                 if (!running.get()) break
+                val now = android.os.SystemClock.elapsedRealtime()
+                val sessionEvent = wakeController?.tick(now)
+                if (sessionEvent?.type == WakeWordSessionController.EventType.COMMAND_WINDOW_EXPIRED) {
+                    overlay.hide()
+                    updateNotification("Слушаю слово «Джарвис»")
+                }
                 val frame = FloatArray(FRAME_SIZE) { pcm[it] / 32768.0f }
                 if (speaking) {
                     vad?.reset()
@@ -163,15 +171,19 @@ class VoiceListeningService : Service() {
             ?: return
         when (event.type) {
             WakeWordSessionController.EventType.WAKE_WORD_DETECTED -> {
-                updateNotification("Слушаю команду")
+                updateNotification("Активная сессия: команды без повторного обращения")
+                if (overlay.hasPermission()) overlay.show("Слушаю")
+                else updateNotification("Разреши отображение поверх других окон для плавающего окна")
                 speak("Слушаю")
             }
             WakeWordSessionController.EventType.COMMAND_READY -> {
                 val command = event.command.orEmpty()
-                updateNotification("Команда: ${command.take(70)}")
+                updateNotification("Активная сессия: ${command.take(55)}")
+                if (overlay.hasPermission()) overlay.show("Выполняю: ${command.take(45)}")
                 val answer = executeCommand(command)
-                speak(answer)
-                updateNotification("Слушаю слово «Джарвис»")
+                if (overlay.hasPermission()) overlay.update("Да, сэр")
+                speak("Да, сэр. $answer")
+                updateNotification("Сессия активна — говори следующую команду")
             }
             else -> Unit
         }
