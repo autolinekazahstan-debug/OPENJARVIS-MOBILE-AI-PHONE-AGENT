@@ -34,6 +34,18 @@ class VoiceCommandNormalizerTest {
     }
 
     @Test
+    fun naturalMusicAndYoutubePhrasesResolveToApprovedActions() {
+        assertEquals(
+            VoiceCommandAction.BLUETOOTH_MUSIC_ON,
+            VoiceCommandRouter.resolve(VoiceCommandNormalizer.normalize("Джарвис, включи музыку"))
+        )
+        assertEquals(
+            VoiceCommandAction.YOUTUBE_ON,
+            VoiceCommandRouter.resolve(VoiceCommandNormalizer.normalize("Включи ютуб"))
+        )
+    }
+
+    @Test
     fun preservesUnknownCommandTextWithoutInventingAnAction() {
         val normalized = VoiceCommandNormalizer.normalize(" Открой   калькулятор! ")
         assertEquals("открой калькулятор", normalized)
