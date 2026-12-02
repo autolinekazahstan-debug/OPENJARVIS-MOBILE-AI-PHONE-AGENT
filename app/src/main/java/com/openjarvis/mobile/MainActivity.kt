@@ -133,28 +133,15 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                             )
                         }
                         Spacer(Modifier.height(14.dp))
-                        OutlinedTextField(
-                            value = typedCommand,
-                            onValueChange = { typedCommand = it },
-                            modifier = Modifier.fillMaxWidth(),
-                            label = { Text("Напиши команду") },
-                            singleLine = true
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        Button(
-                            onClick = {
-                                val command = typedCommand.trim()
-                                if (command.isNotEmpty()) {
-                                    heardText = command
-                                    typedCommand = ""
-                                    handleCommand(command)
-                                }
-                            },
+                        Text(
+                            "После запуска можно выйти из CAR JARVIS VOICE и открыть карты, YouTube или музыку. Служба продолжит ожидать фразу «Привет, Джарвис» в фоне. После пробуждения окно появится поверх текущего приложения; повторять имя перед каждой командой не нужно.",
+                            color = Color(0xFFB8CDE0),
+                            fontSize = 14.sp,
                             modifier = Modifier.fillMaxWidth()
-                        ) { Text("ВЫПОЛНИТЬ КОМАНДУ") }
-                        Spacer(Modifier.height(8.dp))
+                        )
+                        Spacer(Modifier.height(12.dp))
                         Button(onClick = { startVoiceInput() }, modifier = Modifier.fillMaxWidth()) {
-                            Text("🎙  ЗАПУСТИТЬ «ДЖАРВИС»")
+                            Text("ВКЛЮЧИТЬ ФОНОВОГО ДЖАРВИСА")
                         }
                         OutlinedButton(
                             onClick = {
@@ -254,6 +241,13 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     }
 
     private fun startWakeWordService() {
+        if (android.os.Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(this)) {
+            statusText = "Разреши CAR JARVIS VOICE показывать небольшое окно поверх приложений"
+            runCatching {
+                startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+            }.onFailure { respond("Не удалось открыть разрешение плавающего окна") }
+            return
+        }
         if (!offlineAsr.isReady()) {
             respond("Сначала загрузи русскую офлайн-модель распознавания.")
             return
@@ -261,7 +255,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         val intent = Intent(this, VoiceListeningService::class.java).setAction(VoiceListeningService.ACTION_START)
         try {
             if (android.os.Build.VERSION.SDK_INT >= 26) startForegroundService(intent) else startService(intent)
-            statusText = "Запускаю постоянное ожидание слова «Джарвис»"
+            statusText = "Фоновое ожидание запущено. Можно выйти из приложения."
         } catch (error: Exception) {
             respond("Не удалось запустить голосовую службу: ${error.message ?: "ошибка Android"}")
         }
