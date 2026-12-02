@@ -54,6 +54,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private var modelInstallBusy by mutableStateOf(false)
     private var modelInstallStatus by mutableStateOf("Офлайн-модели ещё не загружены")
     private var showCommandList by mutableStateOf(false)
+    private var assistantLanguage by mutableStateOf("ru")
     private val mainHandler = Handler(Looper.getMainLooper())
     private var ttsReady = false
     private val offlineAsr by lazy { SherpaOfflineAsr(applicationContext) }
@@ -74,6 +75,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         tts = TextToSpeech(this, this)
+        assistantLanguage = getSharedPreferences("car_jarvis_settings", MODE_PRIVATE).getString("assistant_language", "ru") ?: "ru"
         modelInstallStatus = "Подготовка встроенной русской модели распознавания..."
         setContent {
             MaterialTheme(colorScheme = darkColorScheme(
@@ -108,6 +110,28 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                                 Text(heardText, color = Color.White, fontSize = 16.sp)
                             }
                         }
+                        Spacer(Modifier.height(18.dp))
+                        Text("ЯЗЫК АССИСТЕНТА / КӨМЕКШІ ТІЛІ", color = Color(0xFF75D7FF), fontSize = 12.sp)
+                        androidx.compose.foundation.layout.Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Button(onClick = {
+                                assistantLanguage = "ru"
+                                getSharedPreferences("car_jarvis_settings", MODE_PRIVATE).edit().putString("assistant_language", "ru").apply()
+                                statusText = "Язык ответов: русский"
+                            }, modifier = Modifier.weight(1f)) { Text(if (assistantLanguage == "ru") "✓ РУССКИЙ" else "РУССКИЙ") }
+                            Button(onClick = {
+                                assistantLanguage = "kk"
+                                getSharedPreferences("car_jarvis_settings", MODE_PRIVATE).edit().putString("assistant_language", "kk").apply()
+                                statusText = "Жауап тілі: қазақша"
+                            }, modifier = Modifier.weight(1f)) { Text(if (assistantLanguage == "kk") "✓ ҚАЗАҚША" else "ҚАЗАҚША") }
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            if (assistantLanguage == "kk") "Қазақша жауап беру үшін құрылғыда қазақша TTS дауысы орнатылуы керек." else "Выбери язык голосовых ответов.",
+                            color = Color(0xFF9DB5CC), fontSize = 12.sp
+                        )
                         Spacer(Modifier.height(22.dp))
                         Text("ГОЛОСОВОЕ УПРАВЛЕНИЕ БЕЗ КЛЮЧЕЙ", color = Color(0xFF75D7FF), fontSize = 12.sp)
                         Text(
