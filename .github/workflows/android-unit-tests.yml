@@ -2,7 +2,7 @@ name: Android Tests and APK
 
 on:
   push:
-    branches: [ "main" ]
+    branches: [ "main", "feature/car-jarvis-wakeword-session" ]
   pull_request:
     branches: [ "main" ]
   workflow_dispatch:
