@@ -70,7 +70,7 @@ class VoiceListeningService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
-        if (running.get()) return START_NOT_STICKY
+        if (running.get()) return START_STICKY
         if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
             stopSelf()
             return START_NOT_STICKY
@@ -83,7 +83,9 @@ class VoiceListeningService : Service() {
             startForeground(NOTIFICATION_ID, notification)
         }
         startListening()
-        return START_NOT_STICKY
+        // Ask Android to recreate the foreground service if its process is reclaimed.
+        // This does not restart after an explicit user stop or a force-stop.
+        return START_STICKY
     }
 
     private fun startListening() {
@@ -512,11 +514,11 @@ class VoiceListeningService : Service() {
         )
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
-            .setContentTitle("CAR JARVIS VOICE")
+            .setContentTitle("Jarvis KZ")
             .setContentText(status)
             .setContentIntent(openIntent)
             .setOngoing(true)
-            .addAction(android.R.drawable.ic_media_pause, "Остановить", stopIntent)
+            .addAction(android.R.drawable.ic_media_pause, "Выключить микрофон", stopIntent)
             .build()
     }
 
