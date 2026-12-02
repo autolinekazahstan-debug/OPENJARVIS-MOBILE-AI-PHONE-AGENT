@@ -170,7 +170,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                             modifier = Modifier.fillMaxWidth()
                         ) { Text("ВКЛЮЧИТЬ ОЖИДАНИЕ «ДЖАРВИС»") }
                         OutlinedButton(
-                            onClick = { stopService(Intent(this@MainActivity, WakeWordService::class.java)); respond("Голосовое ожидание выключено") },
+                            onClick = { startService(Intent(this@MainActivity, WakeWordService::class.java).setAction(WakeWordService.ACTION_STOP)); respond("Останавливаю голосовое ожидание") },
                             modifier = Modifier.fillMaxWidth()
                         ) { Text("ВЫКЛЮЧИТЬ ОЖИДАНИЕ") }
                         Spacer(Modifier.height(10.dp))
