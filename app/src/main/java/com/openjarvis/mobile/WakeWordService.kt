@@ -10,7 +10,6 @@ import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
-import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -86,12 +85,11 @@ class WakeWordService : Service() {
         while (running.get()) {
             try {
                 val phrase = asr.transcribe(asr.recordSamples(maxDurationMs = 2500))
-                val normalized = normalizeForWake(phrase)
-                val wakeIndex = normalized.indexOf(WAKE_PHRASE)
-                if (wakeIndex < 0) continue
+                val wakeMatch = WakeWordParser.parse(phrase)
+                if (!wakeMatch.detected) continue
 
                 // Keep a command spoken in the same utterance as the wake phrase.
-                var command = normalized.substring(wakeIndex + WAKE_PHRASE.length).trim()
+                var command = wakeMatch.command
                 runCatching { tts.speak("Слушаю") }
                 if (command.isBlank()) {
                     command = asr.transcribe(asr.recordSamples(maxDurationMs = 8000))
@@ -119,13 +117,6 @@ class WakeWordService : Service() {
         }
         stopSelf()
     }
-
-    private fun normalizeForWake(value: String): String =
-        value.lowercase(Locale.ROOT)
-            .replace('ё', 'е')
-            .replace(Regex("[^\\p{L}\\p{N}]+"), " ")
-            .trim()
-            .replace(Regex("\\s+"), " ")
 
     private fun stopListening() {
         running.set(false)
