@@ -7,7 +7,7 @@ package com.openjarvis.mobile
 enum class VoiceCommandAction {
     RADIO_ON, BLUETOOTH_MUSIC_ON, PHONE_ON, NAVIGATOR_ON,
     RADIO_OFF, BLUETOOTH_MUSIC_OFF, PHONE_OFF, NAVIGATOR_OFF,
-    YOUTUBE_ON, YOUTUBE_OFF, HOME, SPLIT_SCREEN,
+    YOUTUBE_ON, YOUTUBE_OFF, TV_ON, MOVIES_ON, HOME, SPLIT_SCREEN,
     MUSIC_ON, MUSIC_OFF, PREVIOUS_TRACK, NEXT_TRACK,
     VOLUME_UP, VOLUME_DOWN, PLAY, STOP, SCREEN_OFF, SCREEN_ON,
     CAMERA_ON, CAMERA_OFF, ACCEPT, CANCEL, SOUND_ON, SOUND_OFF,
@@ -25,6 +25,8 @@ object VoiceCommandRouter {
         "выключить телефон" to VoiceCommandAction.PHONE_OFF,
         "выключить навигатор" to VoiceCommandAction.NAVIGATOR_OFF,
         "включить youtube" to VoiceCommandAction.YOUTUBE_ON,
+        "включить тв" to VoiceCommandAction.TV_ON,
+        "включить кино" to VoiceCommandAction.MOVIES_ON,
         "выключить youtube" to VoiceCommandAction.YOUTUBE_OFF,
         "главный экран" to VoiceCommandAction.HOME,
         "разделение экрана" to VoiceCommandAction.SPLIT_SCREEN,
