@@ -82,7 +82,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center
                     ) {
-                        Text("OPENJARVIS", color = Color(0xFF75D7FF), fontSize = 14.sp)
+                        Text("CAR JARVIS VOICE", color = Color(0xFF75D7FF), fontSize = 14.sp)
                         Text("МОБИЛЬНЫЙ АССИСТЕНТ", color = Color.White, fontSize = 25.sp)
                         Spacer(Modifier.height(8.dp))
                         Text("Голосовое управление смартфоном", color = Color(0xFF9DB5CC))
@@ -105,7 +105,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                         Spacer(Modifier.height(22.dp))
                         Text("ГОЛОСОВОЕ УПРАВЛЕНИЕ БЕЗ КЛЮЧЕЙ", color = Color(0xFF75D7FF), fontSize = 12.sp)
                         Text(
-                            "31 основная команда выполняется локально. После загрузки русской модели распознавание не требует интернета. Свободный чат с большой языковой моделью не включён и не нужен для этих команд.",
+                            "31 голосовая команда. Распознавание и озвучивание работают локально после загрузки моделей; выполнение отдельных действий зависит от Android, разрешений и возможностей магнитолы.",
                             color = Color(0xFF9DB5CC),
                             fontSize = 13.sp
                         )
