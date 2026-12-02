@@ -259,6 +259,8 @@ class VoiceListeningService : Service() {
             VoiceCommandAction.VOLUME_DOWN -> adjustVolume(AudioManager.ADJUST_LOWER)
             VoiceCommandAction.SOUND_ON -> setMute(false)
             VoiceCommandAction.SOUND_OFF -> setMute(true)
+            VoiceCommandAction.MUSIC_ON -> mediaKey(KeyEvent.KEYCODE_MEDIA_PLAY, "Включаю музыку в активном медиаплеере")
+            VoiceCommandAction.MUSIC_OFF -> mediaKey(KeyEvent.KEYCODE_MEDIA_PAUSE, "Останавливаю музыку в активном медиаплеере")
             VoiceCommandAction.PREVIOUS_TRACK -> mediaKey(KeyEvent.KEYCODE_MEDIA_PREVIOUS, "Переключаю на предыдущую песню")
             VoiceCommandAction.NEXT_TRACK -> mediaKey(KeyEvent.KEYCODE_MEDIA_NEXT, "Переключаю на следующую песню")
             VoiceCommandAction.PLAY -> mediaKey(KeyEvent.KEYCODE_MEDIA_PLAY, "Воспроизвожу")
