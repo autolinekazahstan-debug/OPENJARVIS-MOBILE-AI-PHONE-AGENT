@@ -189,8 +189,19 @@ class VoiceListeningService : Service() {
         } catch (error: Throwable) {
             updateNotification("Ошибка голосового ответа: ${error.message ?: "TTS"}")
         } finally {
+            discardBufferedAudio()
             vad?.reset()
             speaking = false
+        }
+    }
+
+    private fun discardBufferedAudio() {
+        val audio = recorder ?: return
+        val discard = ShortArray(FRAME_SIZE)
+        while (runCatching {
+            audio.read(discard, 0, discard.size, AudioRecord.READ_NON_BLOCKING)
+        }.getOrDefault(0) > 0) {
+            // Drop buffered assistant playback so it is not mistaken for a new wake phrase.
         }
     }
 
