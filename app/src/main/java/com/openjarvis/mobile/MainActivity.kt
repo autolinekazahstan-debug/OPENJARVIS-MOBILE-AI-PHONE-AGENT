@@ -42,6 +42,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.util.Locale
@@ -157,8 +158,8 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                                     "Выключить камеру", "Принять", "Отменить", "Включить звук",
                                     "Выключить звук", "Увеличить яркость", "Уменьшить яркость",
                                     "Максимальная яркость", "Минимальная яркость", "Давление в шинах",
-                                    "Включить музыку", "Выключить музыку", "Включить ТВ (OttPlayer)",
-                                    "Включить кино", "Следующий канал (OttPlayer)", "Предыдущий канал (OttPlayer)"
+                                    "Включить музыку", "Выключить музыку", "Включить телевидение / OttPlayer",
+                                    "Включить кино (Zona / Лифт)", "Следующий канал (OttPlayer)", "Предыдущий канал (OttPlayer)"
                                 ).mapIndexed { index, item -> "${index + 1}. $item" }.joinToString("\n"),
                                 color = Color.White,
                                 fontSize = 13.sp,
