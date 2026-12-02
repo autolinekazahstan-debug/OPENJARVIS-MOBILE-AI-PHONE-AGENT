@@ -90,8 +90,9 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center
                     ) {
-                        Text("CAR JARVIS VOICE", color = Color(0xFF75D7FF), fontSize = 14.sp)
-                        Text("МОБИЛЬНЫЙ АССИСТЕНТ", color = Color.White, fontSize = 25.sp)
+                        Text("JARVIS KZ", color = Color(0xFFFFC45A), fontSize = 30.sp, fontWeight = FontWeight.Black)
+                        Text("CAR VOICE ASSISTANT", color = Color(0xFFFF3B35), fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                        Text("ГОЛОСОВОЙ АССИСТЕНТ", color = Color.White, fontSize = 18.sp)
                         Spacer(Modifier.height(8.dp))
                         Text("Голосовое управление смартфоном", color = Color(0xFF9DB5CC))
                         Spacer(Modifier.height(26.dp))
@@ -142,7 +143,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                         OutlinedButton(
                             onClick = { showCommandList = !showCommandList },
                             modifier = Modifier.fillMaxWidth()
-                        ) { Text(if (showCommandList) "СКРЫТЬ СПИСОК КОМАНД" else "ПОКАЗАТЬ 37 КОМАНД") }
+                        ) { Text(if (showCommandList) "СКРЫТЬ СПИСОК КОМАНД" else "ПОКАЗАТЬ ВСЕ 37 КОМАНД") }
                         if (showCommandList) {
                             Text(
                                 listOf(
