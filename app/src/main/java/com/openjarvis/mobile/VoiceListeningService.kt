@@ -281,6 +281,8 @@ class VoiceListeningService : Service() {
             VoiceCommandAction.SPLIT_SCREEN -> "Экранды бөлу режимін қосып жатырмын."
             VoiceCommandAction.PREVIOUS_TRACK -> "Алдыңғы әнге ауыстырамын."
             VoiceCommandAction.NEXT_TRACK -> "Келесі әнге ауыстырамын."
+            VoiceCommandAction.NEXT_CHANNEL -> "Келесі арнаға ауыстыру командасын жібердім."
+            VoiceCommandAction.PREVIOUS_CHANNEL -> "Алдыңғы арнаға ауыстыру командасын жібердім."
             VoiceCommandAction.MUSIC_ON, VoiceCommandAction.PLAY -> "Музыканы ойнатып жатырмын."
             VoiceCommandAction.MUSIC_OFF, VoiceCommandAction.STOP -> "Музыканы тоқтату командасы жіберілді."
             VoiceCommandAction.VOLUME_UP -> "Дыбыс деңгейін көтердім."
@@ -322,6 +324,8 @@ class VoiceListeningService : Service() {
             VoiceCommandAction.MUSIC_OFF -> mediaKey(KeyEvent.KEYCODE_MEDIA_PAUSE, "Останавливаю музыку в активном медиаплеере")
             VoiceCommandAction.PREVIOUS_TRACK -> mediaKey(KeyEvent.KEYCODE_MEDIA_PREVIOUS, "Переключаю на предыдущую песню")
             VoiceCommandAction.NEXT_TRACK -> mediaKey(KeyEvent.KEYCODE_MEDIA_NEXT, "Переключаю на следующую песню")
+            VoiceCommandAction.NEXT_CHANNEL -> mediaKey(KeyEvent.KEYCODE_CHANNEL_UP, "Отправляю OttPlayer команду следующего канала")
+            VoiceCommandAction.PREVIOUS_CHANNEL -> mediaKey(KeyEvent.KEYCODE_CHANNEL_DOWN, "Отправляю OttPlayer команду предыдущего канала")
             VoiceCommandAction.PLAY -> mediaKey(KeyEvent.KEYCODE_MEDIA_PLAY, "Воспроизвожу")
             VoiceCommandAction.STOP -> mediaKey(KeyEvent.KEYCODE_MEDIA_PAUSE, "Команда паузы отправлена активному медиаплееру")
             VoiceCommandAction.BLUETOOTH_MUSIC_OFF -> mediaKey(KeyEvent.KEYCODE_MEDIA_PAUSE, "Отправила команду паузы Bluetooth-медиасессии; прошивка может её не поддерживать")
