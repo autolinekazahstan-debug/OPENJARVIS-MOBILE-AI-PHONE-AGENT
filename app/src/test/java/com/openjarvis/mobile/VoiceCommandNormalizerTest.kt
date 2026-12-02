@@ -31,7 +31,7 @@ class VoiceCommandNormalizerTest {
             "Включить навигатор", "Выключить радио", "Выключить Bluetooth музыку",
             "Выключить телефон", "Выключить навигатор", "Включить YouTube",
             "Выключить YouTube", "Главный экран", "Разделение экрана",
-            "Предыдущая песня", "Следующая песня", "Увеличить громкость",
+            "Предыдущая песня", "Следующая песня", "Следующий канал", "Предыдущий канал", "Увеличить громкость",
             "Уменьшить громкость", "Воспроизвести", "Остановить воспроизведение",
             "Выключить экран", "Включить экран", "Включить камеру",
             "Выключить камеру", "Принять", "Отменить", "Включить звук",
@@ -94,9 +94,9 @@ class VoiceCommandNormalizerTest {
         val actions = commands.map { command ->
             VoiceCommandRouter.resolve(VoiceCommandNormalizer.normalize(command))
         }
-        assertEquals(35, VoiceCommandRouter.supportedCommands().size)
-        assertEquals(33, actions.toSet().size)
-        assertEquals(33, actions.count { it != null })
+        assertEquals(37, VoiceCommandRouter.supportedCommands().size)
+        assertEquals(35, actions.toSet().size)
+        assertEquals(35, actions.count { it != null })
     }
 
     @Test
@@ -176,5 +176,14 @@ class KazakhVoiceAliasesTest {
                 VoiceCommandRouter.resolve(VoiceCommandNormalizer.normalize(kazakh))
             )
         }
+    }
+}
+
+class OttPlayerChannelVoiceCommandsTest {
+    @Test fun channelCommandsRouteToDedicatedActions() {
+        assertEquals(VoiceCommandAction.NEXT_CHANNEL, VoiceCommandRouter.resolve(VoiceCommandNormalizer.normalize("Джарвис, следующий канал")))
+        assertEquals(VoiceCommandAction.PREVIOUS_CHANNEL, VoiceCommandRouter.resolve(VoiceCommandNormalizer.normalize("Джарвис, предыдущий канал")))
+        assertEquals(VoiceCommandAction.NEXT_CHANNEL, VoiceCommandRouter.resolve(VoiceCommandNormalizer.normalize("Переключи на следующий канал")))
+        assertEquals(VoiceCommandAction.PREVIOUS_CHANNEL, VoiceCommandRouter.resolve(VoiceCommandNormalizer.normalize("Предыдущий телеканал")))
     }
 }
