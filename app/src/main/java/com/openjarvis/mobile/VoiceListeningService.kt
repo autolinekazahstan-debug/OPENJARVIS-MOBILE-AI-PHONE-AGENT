@@ -301,6 +301,7 @@ class VoiceListeningService : Service() {
             VoiceCommandAction.BRIGHTNESS_MIN -> "Жарықтық ең төмен деңгейге қойылды."
             VoiceCommandAction.TIRE_PRESSURE -> "Шиналардың қысымы TPMS немесе OBD құрылғысы қосылғанда көрсетіледі."
             null -> "Бұл пәрменді түсінбедім. Қайталап айтыңызшы."
+            else -> answer
         }
     }
 
@@ -363,6 +364,7 @@ class VoiceListeningService : Service() {
             VoiceCommandAction.BRIGHTNESS_MIN -> setBrightness(10)
             VoiceCommandAction.TIRE_PRESSURE -> "Давление в шинах появится после подключения совместимого TPMS или OBD"
             null -> "Не распознала эту команду. Повтори её короче"
+            else -> "Эту команду пока нельзя выполнить."
         }
     }
 
