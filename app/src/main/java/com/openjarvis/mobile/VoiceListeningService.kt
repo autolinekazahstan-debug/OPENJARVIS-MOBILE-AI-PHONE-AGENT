@@ -1,0 +1,346 @@
+package com.openjarvis.mobile
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.media.AudioFormat
+import android.media.AudioRecord
+import android.media.MediaRecorder
+import android.os.Build
+import android.os.IBinder
+import android.os.PowerManager
+import android.provider.Settings
+import android.media.AudioManager
+import android.view.KeyEvent
+import androidx.core.app.NotificationCompat
+import com.k2fsa.sherpa.onnx.SileroVadModelConfig
+import com.k2fsa.sherpa.onnx.Vad
+import com.k2fsa.sherpa.onnx.VadModelConfig
+import com.openjarvis.mobile.voice.WakeWordSessionController
+import java.io.File
+import java.util.concurrent.atomic.AtomicBoolean
+
+/**
+ * User-started microphone foreground service.
+ * AudioRecord stays open for the whole listening session; Silero VAD emits speech segments
+ * which are decoded locally by the existing Russian Zipformer model.
+ */
+class VoiceListeningService : Service() {
+    companion object {
+        const val ACTION_START = "com.openjarvis.mobile.voice.START"
+        const val ACTION_STOP = "com.openjarvis.mobile.voice.STOP"
+        private const val CHANNEL_ID = "car_jarvis_voice"
+        private const val NOTIFICATION_ID = 4107
+        private const val SAMPLE_RATE = 16000
+        private const val FRAME_SIZE = 512
+    }
+
+    private val running = AtomicBoolean(false)
+    private var worker: Thread? = null
+    private var recorder: AudioRecord? = null
+    private var vad: Vad? = null
+    private var asr: SherpaOfflineAsr? = null
+    private var tts: SherpaOfflineTts? = null
+    private var wakeController: WakeWordSessionController? = null
+    private var wakeLock: PowerManager.WakeLock? = null
+    @Volatile private var speaking = false
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_STOP) {
+            stopListening()
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        if (running.get()) return START_NOT_STICKY
+        if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        createNotificationChannel()
+        val notification = buildNotification("Подготовка локального распознавания")
+        if (Build.VERSION.SDK_INT >= 29) {
+            startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
+        } else {
+            startForeground(NOTIFICATION_ID, notification)
+        }
+        startListening()
+        return START_NOT_STICKY
+    }
+
+    private fun startListening() {
+        if (running.getAndSet(true)) return
+        worker = Thread({ listenLoop() }, "JarvisVoiceLoop").also { it.start() }
+    }
+
+    private fun listenLoop() {
+        try {
+            asr = SherpaOfflineAsr(applicationContext)
+            tts = SherpaOfflineTts(applicationContext)
+            if (asr?.isReady() != true) {
+                updateNotification("Сначала загрузи русскую офлайн-модель распознавания")
+                stopListening()
+                stopSelf()
+                return
+            }
+            wakeController = WakeWordSessionController()
+            val vadFile = File(filesDir, "models/asr/sherpa-onnx-small-zipformer-ru-2024-09-18/silero_vad.onnx")
+            check(vadFile.isFile) { "Не найдена модель Silero VAD" }
+            vad = Vad(
+                config = VadModelConfig(
+                    sileroVadModelConfig = SileroVadModelConfig(
+                        model = vadFile.absolutePath,
+                        threshold = 0.5f,
+                        minSilenceDuration = 0.5f,
+                        minSpeechDuration = 0.2f,
+                        windowSize = FRAME_SIZE
+                    ),
+                    sampleRate = SAMPLE_RATE,
+                    numThreads = 1,
+                    provider = "cpu"
+                )
+            )
+            val minBuffer = AudioRecord.getMinBufferSize(
+                SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT
+            )
+            check(minBuffer > 0) { "Устройство не поддерживает запись 16 кГц" }
+            val audio = AudioRecord(
+                MediaRecorder.AudioSource.VOICE_RECOGNITION,
+                SAMPLE_RATE,
+                AudioFormat.CHANNEL_IN_MONO,
+                AudioFormat.ENCODING_PCM_16BIT,
+                maxOf(minBuffer * 2, FRAME_SIZE * 4)
+            )
+            check(audio.state == AudioRecord.STATE_INITIALIZED) { "Не удалось открыть микрофон" }
+            recorder = audio
+            val power = getSystemService(POWER_SERVICE) as PowerManager
+            wakeLock = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "CarJarvis:VoiceLoop").apply {
+                setReferenceCounted(false)
+                acquire()
+            }
+            audio.startRecording()
+            updateNotification("Слушаю слово «Джарвис»")
+            val pcm = ShortArray(FRAME_SIZE)
+            while (running.get()) {
+                var offset = 0
+                while (offset < FRAME_SIZE && running.get()) {
+                    val count = audio.read(pcm, offset, FRAME_SIZE - offset)
+                    if (count < 0) error("Ошибка чтения микрофона: $count")
+                    if (count > 0) offset += count
+                }
+                if (!running.get()) break
+                val frame = FloatArray(FRAME_SIZE) { pcm[it] / 32768.0f }
+                if (speaking) {
+                    vad?.reset()
+                    continue
+                }
+                val activeVad = vad ?: break
+                activeVad.acceptWaveform(frame)
+                while (!activeVad.empty() && running.get()) {
+                    val speech = activeVad.front().samples
+                    activeVad.pop()
+                    if (speech.isNotEmpty()) processUtterance(speech)
+                }
+            }
+        } catch (error: Throwable) {
+            updateNotification("Ошибка голосового режима: ${error.message ?: "неизвестно"}")
+        } finally {
+            releaseAudio()
+            running.set(false)
+        }
+    }
+
+    private fun processUtterance(samples: FloatArray) {
+        val recognized = asr?.transcribe(samples)?.trim().orEmpty()
+        if (recognized.isBlank()) return
+        val event = wakeController?.onUtterance(recognized, android.os.SystemClock.elapsedRealtime())
+            ?: return
+        when (event.type) {
+            WakeWordSessionController.EventType.WAKE_WORD_DETECTED -> {
+                updateNotification("Слушаю команду")
+                speak("Слушаю")
+            }
+            WakeWordSessionController.EventType.COMMAND_READY -> {
+                val command = event.command.orEmpty()
+                updateNotification("Команда: ${command.take(70)}")
+                val answer = executeCommand(command)
+                speak(answer)
+                updateNotification("Слушаю слово «Джарвис»")
+            }
+            else -> Unit
+        }
+    }
+
+    private fun speak(text: String) {
+        val engine = tts ?: return
+        if (!engine.isReady()) {
+            updateNotification("Команда принята; загрузи русский голос Piper для ответа")
+            return
+        }
+        speaking = true
+        try {
+            engine.speak(text)
+        } catch (error: Throwable) {
+            updateNotification("Ошибка голосового ответа: ${error.message ?: "TTS"}")
+        } finally {
+            vad?.reset()
+            speaking = false
+        }
+    }
+
+    private fun executeCommand(command: String): String {
+        return when (VoiceCommandRouter.resolve(VoiceCommandNormalizer.normalize(command))) {
+            VoiceCommandAction.VOLUME_UP -> adjustVolume(AudioManager.ADJUST_RAISE)
+            VoiceCommandAction.VOLUME_DOWN -> adjustVolume(AudioManager.ADJUST_LOWER)
+            VoiceCommandAction.SOUND_ON -> setMute(false)
+            VoiceCommandAction.SOUND_OFF -> setMute(true)
+            VoiceCommandAction.PREVIOUS_TRACK -> mediaKey(KeyEvent.KEYCODE_MEDIA_PREVIOUS, "Переключаю на предыдущую песню")
+            VoiceCommandAction.NEXT_TRACK -> mediaKey(KeyEvent.KEYCODE_MEDIA_NEXT, "Переключаю на следующую песню")
+            VoiceCommandAction.PLAY -> mediaKey(KeyEvent.KEYCODE_MEDIA_PLAY, "Воспроизвожу")
+            VoiceCommandAction.STOP, VoiceCommandAction.BLUETOOTH_MUSIC_OFF, VoiceCommandAction.RADIO_OFF ->
+                mediaKey(KeyEvent.KEYCODE_MEDIA_PAUSE, "Останавливаю воспроизведение")
+            VoiceCommandAction.HOME, VoiceCommandAction.YOUTUBE_OFF, VoiceCommandAction.NAVIGATOR_OFF ->
+                if (JarvisAccessibilityService.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_HOME)) "Возвращаюсь на главный экран" else "Включи службу специальных возможностей Jarvis"
+            VoiceCommandAction.YOUTUBE_ON -> launch("com.google.android.youtube", "Открываю YouTube")
+            VoiceCommandAction.NAVIGATOR_ON -> launch("com.google.android.apps.maps", "Открываю навигатор")
+            VoiceCommandAction.CAMERA_ON -> launchCamera()
+            VoiceCommandAction.CAMERA_OFF -> if (JarvisAccessibilityService.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK)) "Закрываю камеру" else "Не удалось закрыть камеру"
+            VoiceCommandAction.ACCEPT -> if (JarvisAccessibilityService.clickVisibleChoice(true)) "Подтверждаю" else "Не нашла кнопку принятия"
+            VoiceCommandAction.CANCEL -> if (JarvisAccessibilityService.clickVisibleChoice(false)) "Отменяю" else "Не нашла кнопку отмены"
+            VoiceCommandAction.SPLIT_SCREEN -> if (Build.VERSION.SDK_INT >= 24 && JarvisAccessibilityService.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_TOGGLE_SPLIT_SCREEN)) "Включаю разделение экрана" else "Разделение экрана недоступно"
+            VoiceCommandAction.SCREEN_OFF -> if (Build.VERSION.SDK_INT >= 28 && JarvisAccessibilityService.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_LOCK_SCREEN)) "Блокирую экран" else "Не удалось выключить экран"
+            VoiceCommandAction.SCREEN_ON -> "Для включения экрана используй кнопку питания или настройку магнитолы"
+            VoiceCommandAction.PHONE_ON -> "Телефон уже включён"
+            VoiceCommandAction.PHONE_OFF -> "Обычное приложение Android не может выключить питание телефона"
+            VoiceCommandAction.RADIO_ON -> "Открой приложение радио магнитолы; его пакет зависит от модели"
+            VoiceCommandAction.BLUETOOTH_MUSIC_ON -> openMusic()
+            VoiceCommandAction.BRIGHTNESS_UP -> changeBrightness(30)
+            VoiceCommandAction.BRIGHTNESS_DOWN -> changeBrightness(-30)
+            VoiceCommandAction.BRIGHTNESS_MAX -> setBrightness(255)
+            VoiceCommandAction.BRIGHTNESS_MIN -> setBrightness(10)
+            VoiceCommandAction.TIRE_PRESSURE -> "Давление в шинах появится после подключения совместимого TPMS или OBD"
+            null -> "Не распознала эту команду. Повтори её короче"
+        }
+    }
+
+    private fun launch(packageName: String, message: String): String {
+        val intent = packageManager.getLaunchIntentForPackage(packageName) ?: return "Приложение не найдено"
+        return runCatching { intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); startActivity(intent); message }
+            .getOrElse { "Android не разрешил открыть приложение" }
+    }
+
+    private fun launchCamera(): String {
+        val intent = Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        return runCatching { startActivity(intent); "Открываю камеру" }.getOrElse { "Камера недоступна" }
+    }
+
+    private fun openMusic(): String {
+        val intent = Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_MUSIC)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        return runCatching { startActivity(intent); "Открываю музыкальное приложение" }
+            .getOrElse { "Не удалось открыть музыкальное приложение" }
+    }
+
+    private fun mediaKey(code: Int, message: String): String {
+        val audio = getSystemService(AUDIO_SERVICE) as AudioManager
+        return runCatching {
+            audio.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
+            audio.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
+            message
+        }.getOrElse { "Не удалось передать команду медиаплееру" }
+    }
+
+    private fun adjustVolume(direction: Int): String {
+        val audio = getSystemService(AUDIO_SERVICE) as AudioManager
+        val before = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
+        audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, direction, AudioManager.FLAG_SHOW_UI)
+        val after = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
+        return if (after == before) "Громкость уже на пределе" else "Громкость изменена"
+    }
+
+    private fun setMute(mute: Boolean): String {
+        val audio = getSystemService(AUDIO_SERVICE) as AudioManager
+        audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, if (mute) AudioManager.ADJUST_MUTE else AudioManager.ADJUST_UNMUTE, 0)
+        return if (audio.isStreamMute(AudioManager.STREAM_MUSIC) == mute) {
+            if (mute) "Звук выключен" else "Звук включён"
+        } else "Android не подтвердил изменение звука"
+    }
+
+    private fun changeBrightness(delta: Int): String {
+        if (!Settings.System.canWrite(this)) {
+            val intent = Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                .setData(android.net.Uri.parse("package:$packageName"))
+            runCatching { startActivity(intent) }
+            return "Разреши Jarvis изменять системные настройки"
+        }
+        val current = Settings.System.getInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS, 128)
+        return setBrightness((current + delta).coerceIn(10, 255))
+    }
+
+    private fun setBrightness(value: Int): String {
+        if (!Settings.System.canWrite(this)) return "Разреши Jarvis изменять системные настройки"
+        val ok = Settings.System.putInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS, value.coerceIn(10, 255))
+        return if (ok) "Яркость изменена" else "Не удалось изменить яркость"
+    }
+
+    private fun createNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= 26) {
+            val manager = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
+            manager.createNotificationChannel(NotificationChannel(CHANNEL_ID, "CAR JARVIS VOICE", NotificationManager.IMPORTANCE_LOW))
+        }
+    }
+
+    private fun buildNotification(status: String): Notification {
+        val openIntent = PendingIntent.getActivity(
+            this, 1, Intent(this, MainActivity::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val stopIntent = PendingIntent.getService(
+            this, 2, Intent(this, VoiceListeningService::class.java).setAction(ACTION_STOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        return NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+            .setContentTitle("CAR JARVIS VOICE")
+            .setContentText(status)
+            .setContentIntent(openIntent)
+            .setOngoing(true)
+            .addAction(android.R.drawable.ic_media_pause, "Остановить", stopIntent)
+            .build()
+    }
+
+    private fun updateNotification(status: String) {
+        val manager = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
+        manager.notify(NOTIFICATION_ID, buildNotification(status))
+    }
+
+    private fun stopListening() {
+        running.set(false)
+        runCatching { recorder?.stop() }
+    }
+
+    private fun releaseAudio() {
+        runCatching { recorder?.stop() }
+        recorder?.release()
+        recorder = null
+        vad?.release()
+        vad = null
+        wakeLock?.let { if (it.isHeld) it.release() }
+        wakeLock = null
+        asr?.close()
+        asr = null
+        tts?.close()
+        tts = null
+        if (Build.VERSION.SDK_INT >= 24) stopForeground(STOP_FOREGROUND_REMOVE) else @Suppress("DEPRECATION") stopForeground(true)
+    }
+
+    override fun onDestroy() {
+        stopListening()
+        super.onDestroy()
+    }
+}
