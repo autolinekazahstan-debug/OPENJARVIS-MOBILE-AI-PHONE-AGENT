@@ -7,7 +7,7 @@ class VoiceCommandNormalizerTest {
     @Test
     fun allApprovedCommandsAreRecognized() {
         val commands = listOf(
-            "Включить радио", "Включить Bluetooth музыку", "Включить телефон",
+            "Включить радио", "Включить ТВ", "Включить кино", "Включить Bluetooth музыку", "Включить телефон",
             "Включить навигатор", "Выключить радио", "Выключить Bluetooth музыку",
             "Выключить телефон", "Выключить навигатор", "Включить YouTube",
             "Выключить YouTube", "Главный экран", "Разделение экрана",
@@ -18,7 +18,7 @@ class VoiceCommandNormalizerTest {
             "Выключить звук", "Увеличить яркость", "Уменьшить яркость",
             "Максимальная яркость", "Минимальная яркость", "Давление в шинах"
         )
-        assertEquals(31, commands.size)
+        assertEquals(33, commands.size)
         commands.forEach { command ->
             assertEquals(command.lowercase().replace('ё', 'е'), VoiceCommandNormalizer.normalize(command))
         }
@@ -74,9 +74,9 @@ class VoiceCommandNormalizerTest {
         val actions = commands.map { command ->
             VoiceCommandRouter.resolve(VoiceCommandNormalizer.normalize(command))
         }
-        assertEquals(33, VoiceCommandRouter.supportedCommands().size)
-        assertEquals(31, actions.toSet().size)
-        assertEquals(31, actions.count { it != null })
+        assertEquals(35, VoiceCommandRouter.supportedCommands().size)
+        assertEquals(33, actions.toSet().size)
+        assertEquals(33, actions.count { it != null })
     }
 
     @Test
@@ -112,7 +112,7 @@ class KazakhVoiceAliasesTest {
     @Test
     fun kazakhCommandPhrasesNormalizeToExistingRussianActionIds() {
         val pairs = mapOf(
-            "радионы қос" to "включить радио",
+            "теледидарды қос" to "включить тв",\n            "арналарды қос" to "включить тв",\n            "киноны қос" to "включить кино",\n            "фильмдерді қос" to "включить кино",\n            "радионы қос" to "включить радио",
             "bluetooth музыкасын қос" to "включить bluetooth музыку",
             "телефонды қос" to "включить телефон",
             "навигаторды қос" to "включить навигатор",
@@ -144,7 +144,7 @@ class KazakhVoiceAliasesTest {
             "ең төмен жарықтық" to "минимальная яркость",
             "шиналардағы қысым" to "давление в шинах"
         )
-        assertEquals(31, pairs.size)
+        assertEquals(35, pairs.size)
         pairs.forEach { (kazakh, russianCanonical) ->
             assertEquals(russianCanonical, VoiceCommandNormalizer.normalize(kazakh))
             assertEquals(
