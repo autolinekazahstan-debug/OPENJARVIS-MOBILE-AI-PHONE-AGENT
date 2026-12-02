@@ -59,11 +59,7 @@ class VoiceListeningService : Service() {
         systemTts = android.speech.tts.TextToSpeech(this) { status ->
             val engine = systemTts
             systemTtsReady = status == android.speech.tts.TextToSpeech.SUCCESS &&
-                engine != null &&
-                engine.setLanguage(java.util.Locale("ru", "RU")) !in setOf(
-                    android.speech.tts.TextToSpeech.LANG_MISSING_DATA,
-                    android.speech.tts.TextToSpeech.LANG_NOT_SUPPORTED
-                )
+                engine != null
         }
     }
 
@@ -156,7 +152,8 @@ class VoiceListeningService : Service() {
                 val sessionEvent = wakeController?.tick(now)
                 if (sessionEvent?.type == WakeWordSessionController.EventType.COMMAND_WINDOW_EXPIRED) {
                     overlay.hide()
-                    updateNotification("Слушаю слово «Джарвис»")
+                    updateNotification(if (isKazakh()) "«Джарвис» сөзін күтемін" else "Слушаю слово «Джарвис»")
+                    speak(if (isKazakh()) "Сау болыңыз, мырза." else "До свидания, сэр.")
                 }
                 val frame = FloatArray(FRAME_SIZE) { pcm[it] / 32768.0f }
                 if (speaking) {
@@ -189,17 +186,18 @@ class VoiceListeningService : Service() {
         when (event.type) {
             WakeWordSessionController.EventType.WAKE_WORD_DETECTED -> {
                 updateNotification("Активная сессия: команды без повторного обращения")
-                if (overlay.hasPermission()) overlay.show("Слушаю")
-                else updateNotification("Разреши отображение поверх других окон для плавающего окна")
-                speak("Слушаю")
+                if (overlay.hasPermission()) overlay.show(if (isKazakh()) "Тыңдап тұрмын" else "Слушаю")
+                else updateNotification(if (isKazakh()) "Қалқымалы терезеге рұқсат беріңіз" else "Разреши отображение поверх других окон для плавающего окна")
+                speak(if (isKazakh()) "Тыңдап тұрмын" else "Слушаю")
             }
             WakeWordSessionController.EventType.COMMAND_READY -> {
                 val command = event.command.orEmpty()
                 updateNotification("Активная сессия: ${command.take(55)}")
                 if (overlay.hasPermission()) overlay.show("Выполняю: ${command.take(45)}")
                 val answer = executeCommand(command)
-                if (overlay.hasPermission()) overlay.update("Да, сэр")
-                speak("Да, сэр. $answer")
+                if (overlay.hasPermission()) overlay.update(if (isKazakh()) "Иә, мырза" else "Да, сэр")
+                val spokenAnswer = localizeAnswer(VoiceCommandRouter.resolve(VoiceCommandNormalizer.normalize(command)), answer)
+                speak(if (isKazakh()) "Иә, мырза. $spokenAnswer" else "Да, сэр. $answer")
                 updateNotification("Сессия активна — говори следующую команду")
             }
             else -> Unit
@@ -209,13 +207,20 @@ class VoiceListeningService : Service() {
     private fun speak(text: String) {
         speaking = true
         try {
+            val kazakh = isKazakh()
             val offline = tts
-            if (offline?.isReady() == true) {
+            if (!kazakh && offline?.isReady() == true) {
                 offline.speak(text)
             } else {
                 val system = systemTts
                 if (!systemTtsReady || system == null) {
-                    updateNotification("Русский голос не готов. Загрузи офлайн-голос Piper в приложении")
+                    updateNotification(if (kazakh) "Қазақша дауыс қолжетімсіз" else "Русский голос не готов. Загрузи офлайн-голос Piper в приложении")
+                    return
+                }
+                val localeResult = system.setLanguage(if (kazakh) java.util.Locale("kk", "KZ") else java.util.Locale("ru", "RU"))
+                if (localeResult == android.speech.tts.TextToSpeech.LANG_MISSING_DATA ||
+                    localeResult == android.speech.tts.TextToSpeech.LANG_NOT_SUPPORTED) {
+                    updateNotification(if (kazakh) "Бұл құрылғыда қазақша TTS дауысы жоқ" else "На устройстве нет русского голоса TTS")
                     return
                 }
                 val completed = java.util.concurrent.CountDownLatch(1)
@@ -240,6 +245,49 @@ class VoiceListeningService : Service() {
             discardBufferedAudio()
             vad?.reset()
             speaking = false
+        }
+    }
+
+
+    private fun isKazakh(): Boolean =
+        getSharedPreferences("car_jarvis_settings", MODE_PRIVATE).getString("assistant_language", "ru") == "kk"
+
+    private fun localizeAnswer(action: VoiceCommandAction?, answer: String): String {
+        if (answer.contains("не удалось", true) || answer.contains("не найден", true) ||
+            answer.contains("недоступ", true) || answer.contains("не разреш", true) ||
+            answer.contains("не подключ", true) || answer.contains("разреши", true) ||
+            answer.contains("не поддерж", true)) return "Бұл әрекетті орындау мүмкін болмады."
+        return when (action) {
+            VoiceCommandAction.RADIO_ON -> "Радионы ашып жатырмын."
+            VoiceCommandAction.RADIO_OFF -> "Радионы тоқтату командасы жіберілді."
+            VoiceCommandAction.BLUETOOTH_MUSIC_ON -> "Bluetooth музыкасын ашып жатырмын."
+            VoiceCommandAction.BLUETOOTH_MUSIC_OFF -> "Bluetooth музыкасын тоқтату командасы жіберілді."
+            VoiceCommandAction.PHONE_ON -> "Телефон қосулы."
+            VoiceCommandAction.PHONE_OFF -> "Android қолданбасы телефонның қуатын өшіре алмайды."
+            VoiceCommandAction.NAVIGATOR_ON -> "Навигаторды ашып жатырмын."
+            VoiceCommandAction.NAVIGATOR_OFF, VoiceCommandAction.YOUTUBE_OFF, VoiceCommandAction.HOME -> "Басты экранға қайтып жатырмын."
+            VoiceCommandAction.YOUTUBE_ON -> "YouTube ашып жатырмын."
+            VoiceCommandAction.SPLIT_SCREEN -> "Экранды бөлу режимін қосып жатырмын."
+            VoiceCommandAction.PREVIOUS_TRACK -> "Алдыңғы әнге ауыстырамын."
+            VoiceCommandAction.NEXT_TRACK -> "Келесі әнге ауыстырамын."
+            VoiceCommandAction.MUSIC_ON, VoiceCommandAction.PLAY -> "Музыканы ойнатып жатырмын."
+            VoiceCommandAction.MUSIC_OFF, VoiceCommandAction.STOP -> "Музыканы тоқтату командасы жіберілді."
+            VoiceCommandAction.VOLUME_UP -> "Дыбыс деңгейін көтердім."
+            VoiceCommandAction.VOLUME_DOWN -> "Дыбыс деңгейін азайттым."
+            VoiceCommandAction.SOUND_ON -> "Дыбыс қосылды."
+            VoiceCommandAction.SOUND_OFF -> "Дыбыс өшірілді."
+            VoiceCommandAction.SCREEN_OFF -> "Экранды құлыптап жатырмын."
+            VoiceCommandAction.SCREEN_ON -> "Экранды ояту командасы жіберілді."
+            VoiceCommandAction.CAMERA_ON -> "Камераны ашып жатырмын."
+            VoiceCommandAction.CAMERA_OFF -> "Камераны жауып жатырмын."
+            VoiceCommandAction.ACCEPT -> "Қабылдадым."
+            VoiceCommandAction.CANCEL -> "Болдырмадым."
+            VoiceCommandAction.BRIGHTNESS_UP -> "Экран жарықтығын арттырдым."
+            VoiceCommandAction.BRIGHTNESS_DOWN -> "Экран жарықтығын азайттым."
+            VoiceCommandAction.BRIGHTNESS_MAX -> "Жарықтық ең жоғары деңгейге қойылды."
+            VoiceCommandAction.BRIGHTNESS_MIN -> "Жарықтық ең төмен деңгейге қойылды."
+            VoiceCommandAction.TIRE_PRESSURE -> "Шиналардың қысымы TPMS немесе OBD құрылғысы қосылғанда көрсетіледі."
+            null -> "Бұл пәрменді түсінбедім. Қайталап айтыңызшы."
         }
     }
 
