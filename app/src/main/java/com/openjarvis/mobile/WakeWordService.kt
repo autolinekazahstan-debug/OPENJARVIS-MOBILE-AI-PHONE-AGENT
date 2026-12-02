@@ -45,7 +45,7 @@ class WakeWordService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
             stopListening()
-            stopSelf()
+            if (worker == null) stopSelf()
             return START_NOT_STICKY
         }
         if (!asr.isReady()) {
@@ -92,8 +92,8 @@ class WakeWordService : Service() {
 
                 // Keep a command spoken in the same utterance as the wake phrase.
                 var command = normalized.substring(wakeIndex + WAKE_PHRASE.length).trim()
+                runCatching { tts.speak("Слушаю") }
                 if (command.isBlank()) {
-                    runCatching { tts.speak("Слушаю") }
                     command = asr.transcribe(asr.recordSamples(maxDurationMs = 8000))
                 }
                 if (command.isNotBlank() && running.get()) {
@@ -117,6 +117,7 @@ class WakeWordService : Service() {
                 try { Thread.sleep(700) } catch (_: InterruptedException) { break }
             }
         }
+        stopSelf()
     }
 
     private fun normalizeForWake(value: String): String =
