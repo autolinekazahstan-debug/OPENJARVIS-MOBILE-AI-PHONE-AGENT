@@ -40,6 +40,21 @@ jobs:
           yes | "$SDKMANAGER" --licenses >/dev/null
           "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0"
 
+      - name: Verify pinned Russian Denis CC0 voice files
+        run: |
+          set -euo pipefail
+          REVISION="cf910fb59f1d79ab3b625a63993a108751c6c25d"
+          BASE="https://huggingface.co/rhasspy/piper-voices/resolve/$REVISION/ru/ru_RU/denis/medium"
+          mkdir -p /tmp/denis-voice-check
+          curl --fail --location --retry 3 --retry-delay 2 "$BASE/ru_RU-denis-medium.onnx" -o /tmp/denis-voice-check/voice.onnx
+          curl --fail --location --retry 3 --retry-delay 2 "$BASE/MODEL_CARD" -o /tmp/denis-voice-check/MODEL_CARD
+          test "$(stat -c '%s' /tmp/denis-voice-check/voice.onnx)" = "63221984"
+          echo "0fdddcfaf23c01e9804bab8004e7d725  /tmp/denis-voice-check/voice.onnx" | md5sum --check -
+          echo "15fab56e11a097858ee115545d0f697fc2a316c41a291a5362349fb870411b0a  /tmp/denis-voice-check/voice.onnx" | sha256sum --check -
+          test "$(stat -c '%s' /tmp/denis-voice-check/MODEL_CARD)" = "418"
+          echo "73e83feade9efaf4a342c62c0d84cae0  /tmp/denis-voice-check/MODEL_CARD" | md5sum --check -
+          grep -qi "rdh base model" /tmp/denis-voice-check/MODEL_CARD
+          grep -qi "CC0" /tmp/denis-voice-check/MODEL_CARD
       - name: Download and verify pinned sherpa-onnx runtime
         run: bash scripts/fetch_sherpa_onnx.sh
 
