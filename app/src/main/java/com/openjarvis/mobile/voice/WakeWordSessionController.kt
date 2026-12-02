@@ -3,9 +3,8 @@ package com.openjarvis.mobile.voice
 /**
  * Pure state machine for the Jarvis wake-word conversation.
  *
- * Audio capture and the offline wake-word model are deliberately kept outside this class.
- * The caller feeds recognized utterances and monotonic timestamps, making the session logic
- * deterministic and unit-testable.
+ * Audio capture and ASR stay outside this class. The controller accepts both
+ * "Джарвис" and "Привет, Джарвис" (including Latin "Jarvis" transcripts).
  */
 class WakeWordSessionController(
     private val wakeWord: String = "джарвис",
@@ -31,6 +30,11 @@ class WakeWordSessionController(
 
     private var commandDeadlineMs: Long = 0L
 
+    private val greetingWords = setOf(
+        "привет", "здравствуй", "здравствуйте", "эй", "хей",
+        "hello", "hi", "доброе", "утро", "добрый", "день", "вечер"
+    )
+
     init {
         require(wakeWord.isNotBlank()) { "Wake word must not be blank" }
         require(commandWindowMs > 0L) { "Command window must be positive" }
@@ -52,22 +56,25 @@ class WakeWordSessionController(
             return Event(EventType.COMMAND_READY, normalized)
         }
 
-        if (normalized == wakeWord) {
-            state = State.WAITING_FOR_COMMAND
-            commandDeadlineMs = nowMs + commandWindowMs
-            return Event(EventType.WAKE_WORD_DETECTED)
+        val words = normalized.split(" ")
+        val wakeWords = setOf(normalize(wakeWord), "джарвис", "jarvis")
+        val wakeIndex = words.indexOfFirst { it in wakeWords }
+        if (wakeIndex < 0) return Event(EventType.IGNORED)
+
+        // Allow a natural greeting before the wake word, e.g. "Привет, Jarvis".
+        // Unrelated speech before the name must not wake the assistant.
+        if (words.take(wakeIndex).any { it !in greetingWords }) {
+            return Event(EventType.IGNORED)
         }
 
-        val prefix = "$wakeWord "
-        if (normalized.startsWith(prefix)) {
-            val command = normalized.removePrefix(prefix).trim()
-            if (command.isNotEmpty()) return Event(EventType.COMMAND_READY, command)
-            state = State.WAITING_FOR_COMMAND
-            commandDeadlineMs = nowMs + commandWindowMs
-            return Event(EventType.WAKE_WORD_DETECTED)
+        val command = words.drop(wakeIndex + 1).joinToString(" ").trim()
+        if (command.isNotEmpty()) {
+            return Event(EventType.COMMAND_READY, command)
         }
 
-        return Event(EventType.IGNORED)
+        state = State.WAITING_FOR_COMMAND
+        commandDeadlineMs = nowMs + commandWindowMs
+        return Event(EventType.WAKE_WORD_DETECTED)
     }
 
     /** Call periodically while waiting for the command to expire the listening window. */
