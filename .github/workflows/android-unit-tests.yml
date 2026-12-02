@@ -43,6 +43,9 @@ jobs:
       - name: Download and verify pinned sherpa-onnx runtime
         run: bash scripts/fetch_sherpa_onnx.sh
 
+      - name: Bundle Russian offline speech recognition into APK
+        run: bash scripts/fetch_russian_asr_model.sh
+
       - name: Run JVM unit tests
         run: gradle --no-daemon testDebugUnitTest
 
