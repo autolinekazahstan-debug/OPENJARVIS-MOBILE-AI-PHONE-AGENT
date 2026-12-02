@@ -56,13 +56,21 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private var showCommandList by mutableStateOf(false)
     private val mainHandler = Handler(Looper.getMainLooper())
     private var ttsReady = false
+    private var pendingWakeStart = false
     private val offlineAsr by lazy { SherpaOfflineAsr(applicationContext) }
     private val offlineTts by lazy { SherpaOfflineTts(applicationContext) }
 
     private val micPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-            if (granted) startOfflineCapture()
-            else respond("Для голосовых команд нужно разрешить доступ к микрофону.")
+            if (granted) {
+                if (pendingWakeStart) {
+                    pendingWakeStart = false
+                    startWakeWordService()
+                } else startOfflineCapture()
+            } else {
+                pendingWakeStart = false
+                respond("Для голосовых команд нужно разрешить доступ к микрофону.")
+            }
         }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -197,6 +205,13 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 }
             }
         }
+        mainHandler.post {
+            val initialCommand = intent?.getStringExtra(WakeWordService.EXTRA_COMMAND)?.trim().orEmpty()
+            if (initialCommand.isNotBlank()) {
+                heardText = initialCommand
+                handleCommand(initialCommand)
+            }
+        }
     }
 
     override fun onInit(status: Int) {
@@ -249,6 +264,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
     private fun startWakeWordService() {
         if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            pendingWakeStart = true
             micPermissionLauncher.launch(android.Manifest.permission.RECORD_AUDIO)
             return
         }
