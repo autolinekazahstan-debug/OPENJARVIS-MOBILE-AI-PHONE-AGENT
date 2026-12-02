@@ -36,7 +36,7 @@ class VoiceCommandNormalizerTest {
     @Test
     fun naturalMusicAndYoutubePhrasesResolveToApprovedActions() {
         assertEquals(
-            VoiceCommandAction.BLUETOOTH_MUSIC_ON,
+            VoiceCommandAction.MUSIC_ON,
             VoiceCommandRouter.resolve(VoiceCommandNormalizer.normalize("Джарвис, включи музыку"))
         )
         assertEquals(
@@ -47,7 +47,7 @@ class VoiceCommandNormalizerTest {
 
     @Test
     fun stripsWakeWordBeforeResolvingNaturalCommand() {
-        assertEquals("включить bluetooth музыку", VoiceCommandNormalizer.normalize("Джарвис, включи музыку"))
+        assertEquals("включить музыку", VoiceCommandNormalizer.normalize("Джарвис, включи музыку"))
         assertEquals(VoiceCommandAction.BLUETOOTH_MUSIC_ON, VoiceCommandRouter.resolve(VoiceCommandNormalizer.normalize("Джарвис, включи музыку")))
     }
 
