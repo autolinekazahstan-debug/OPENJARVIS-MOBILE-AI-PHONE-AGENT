@@ -156,6 +156,15 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                         Button(onClick = { startVoiceInput() }, modifier = Modifier.fillMaxWidth()) {
                             Text("🎙  ГОВОРИТЬ С JARVIS")
                         }
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedButton(
+                            onClick = { startWakeWordService() },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("ВКЛЮЧИТЬ ОЖИДАНИЕ «ДЖАРВИС»") }
+                        OutlinedButton(
+                            onClick = { stopService(Intent(this@MainActivity, WakeWordService::class.java)); respond("Голосовое ожидание выключено") },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("ВЫКЛЮЧИТЬ ОЖИДАНИЕ") }
                         Spacer(Modifier.height(10.dp))
                         Text(modelInstallStatus, color = Color(0xFF9DB5CC), fontSize = 12.sp)
                         OutlinedButton(
@@ -236,6 +245,35 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 }
             }
         }.start()
+    }
+
+    private fun startWakeWordService() {
+        if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            micPermissionLauncher.launch(android.Manifest.permission.RECORD_AUDIO)
+            return
+        }
+        if (!offlineAsr.isReady()) {
+            respond("Сначала загрузи русскую офлайн-модель распознавания.")
+            return
+        }
+        val serviceIntent = Intent(this, WakeWordService::class.java).setAction(WakeWordService.ACTION_START)
+        runCatching {
+            if (android.os.Build.VERSION.SDK_INT >= 26) startForegroundService(serviceIntent) else startService(serviceIntent)
+        }.onSuccess {
+            respond("Режим ожидания Джарвис запускается. Не закрывай уведомление службы.")
+        }.onFailure {
+            respond("Android не разрешил запустить фоновое прослушивание: ${it.message ?: "ошибка"}")
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        val command = intent.getStringExtra(WakeWordService.EXTRA_COMMAND)?.trim().orEmpty()
+        if (command.isNotBlank()) {
+            heardText = command
+            mainHandler.post { handleCommand(command) }
+        }
     }
 
     private fun startVoiceInput() {
