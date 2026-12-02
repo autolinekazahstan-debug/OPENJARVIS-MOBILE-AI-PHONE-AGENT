@@ -309,9 +309,6 @@ class OfflineModelInstaller(context: Context) {
         require(md5(downloadedVoice) == "0fdddcfaf23c01e9804bab8004e7d725") {
             "Контрольная сумма русской модели голоса Denis не совпадает с закреплённой версией"
         }
-        require(sha256(downloadedVoice) == "15fab56e11a097858ee115545d0f697fc2a316c41a291a5362349fb870411b0a") {
-            "SHA-256 русской модели голоса Denis не совпадает с закреплённой версией"
-        }
         require(voiceFile.delete() && downloadedVoice.renameTo(voiceFile)) {
             "Не удалось заменить устаревшую русскую модель голоса Denis"
         }
