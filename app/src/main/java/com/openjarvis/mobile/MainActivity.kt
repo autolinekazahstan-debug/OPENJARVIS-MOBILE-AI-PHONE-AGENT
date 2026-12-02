@@ -61,7 +61,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
     private val micPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-            if (granted) startOfflineCapture()
+            if (granted) startWakeWordService()
             else respond("Для голосовых команд нужно разрешить доступ к микрофону.")
         }
 
@@ -154,8 +154,15 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                         ) { Text("ВЫПОЛНИТЬ КОМАНДУ") }
                         Spacer(Modifier.height(8.dp))
                         Button(onClick = { startVoiceInput() }, modifier = Modifier.fillMaxWidth()) {
-                            Text("🎙  ГОВОРИТЬ С JARVIS")
+                            Text("🎙  ЗАПУСТИТЬ «ДЖАРВИС»")
                         }
+                        OutlinedButton(
+                            onClick = {
+                                stopService(Intent(this@MainActivity, VoiceListeningService::class.java))
+                                statusText = "Голосовое ожидание остановлено"
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("ОСТАНОВИТЬ ПРОСЛУШИВАНИЕ") }
                         Spacer(Modifier.height(10.dp))
                         Text(modelInstallStatus, color = Color(0xFF9DB5CC), fontSize = 12.sp)
                         OutlinedButton(
@@ -243,7 +250,21 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             micPermissionLauncher.launch(android.Manifest.permission.RECORD_AUDIO)
             return
         }
-        startOfflineCapture()
+        startWakeWordService()
+    }
+
+    private fun startWakeWordService() {
+        if (!offlineAsr.isReady()) {
+            respond("Сначала загрузи русскую офлайн-модель распознавания.")
+            return
+        }
+        val intent = Intent(this, VoiceListeningService::class.java).setAction(VoiceListeningService.ACTION_START)
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= 26) startForegroundService(intent) else startService(intent)
+            statusText = "Запускаю постоянное ожидание слова «Джарвис»"
+        } catch (error: Exception) {
+            respond("Не удалось запустить голосовую службу: ${error.message ?: "ошибка Android"}")
+        }
     }
 
     private fun startOfflineCapture() {
