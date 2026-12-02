@@ -19,7 +19,7 @@ class VoiceCommandNormalizerTest {
             assertEquals(VoiceCommandAction.TV_ON, VoiceCommandRouter.resolve(VoiceCommandNormalizer.normalize(it)))
         }
         listOf("Включи кино", "Включи фильм", "Включи фильмы", "Открой Zona", "Запусти Lift").forEach {
-            assertEquals(VoiceCommandAction.MOVIES_ON, VoiceCommandRouter.resolve(VoiceCommandNormalizer.normalize(it)))
+            assertEquals("Movie phrase failed: $it -> ${VoiceCommandNormalizer.normalize(it)}", VoiceCommandAction.MOVIES_ON, VoiceCommandRouter.resolve(VoiceCommandNormalizer.normalize(it)))
         }
     }
 
