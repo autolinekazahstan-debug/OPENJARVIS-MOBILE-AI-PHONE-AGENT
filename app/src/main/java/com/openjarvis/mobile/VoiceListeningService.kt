@@ -101,7 +101,7 @@ class VoiceListeningService : Service() {
             asr = SherpaOfflineAsr(applicationContext)
             tts = SherpaOfflineTts(applicationContext)
             if (asr?.isReady() != true) {
-                updateNotification("Сначала загрузи русскую офлайн-модель распознавания")
+                updateNotification("Встроенная русская модель не найдена. Переустанови приложение")
                 stopListening()
                 stopSelf()
                 return
