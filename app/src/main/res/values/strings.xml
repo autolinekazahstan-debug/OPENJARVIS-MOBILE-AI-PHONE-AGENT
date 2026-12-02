@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">CAR JARVIS VOICE</string>
+    <string name="app_name">Jarvis KZ</string>
     <string name="accessibility_service_description">Позволяет Jarvis выполнять ограниченные действия навигации. По отдельной команде Jarvis может локально прочитать видимый текст текущего экрана; поля ввода и пароли пропускаются. Служба не отправляет содержимое экрана в интернет.</string>
 </resources>
