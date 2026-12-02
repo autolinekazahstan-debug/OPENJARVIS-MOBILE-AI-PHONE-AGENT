@@ -48,4 +48,28 @@ class WakeWordSessionControllerTest {
         assertNull(event.command)
         assertEquals(WakeWordSessionController.State.IDLE, controller.state)
     }
+
+    @Test
+    fun commandAtExactDeadlineIsRejectedAndSessionExpires() {
+        val controller = WakeWordSessionController(commandWindowMs = 7_000L)
+        controller.onUtterance("Джарвис", 1_000L)
+
+        val lateCommand = controller.onUtterance("Включи YouTube", 8_000L)
+
+        assertEquals(WakeWordSessionController.EventType.IGNORED, lateCommand.type)
+        assertNull(lateCommand.command)
+        assertEquals(WakeWordSessionController.State.IDLE, controller.state)
+    }
+
+    @Test
+    fun wakeWordCanStartANewSessionAfterPreviousWindowExpires() {
+        val controller = WakeWordSessionController(commandWindowMs = 7_000L)
+        controller.onUtterance("Джарвис", 1_000L)
+
+        val nextWake = controller.onUtterance("Джарвис", 8_000L)
+
+        assertEquals(WakeWordSessionController.EventType.WAKE_WORD_DETECTED, nextWake.type)
+        assertEquals(WakeWordSessionController.State.WAITING_FOR_COMMAND, controller.state)
+    }
+
 }
