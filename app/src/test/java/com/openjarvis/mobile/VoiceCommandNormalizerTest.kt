@@ -46,6 +46,12 @@ class VoiceCommandNormalizerTest {
     }
 
     @Test
+    fun stripsWakeWordBeforeResolvingNaturalCommand() {
+        assertEquals("включить bluetooth музыку", VoiceCommandNormalizer.normalize("Джарвис, включи музыку"))
+        assertEquals(VoiceCommandAction.BLUETOOTH_MUSIC_ON, VoiceCommandRouter.resolve(VoiceCommandNormalizer.normalize("Джарвис, включи музыку")))
+    }
+
+    @Test
     fun preservesUnknownCommandTextWithoutInventingAnAction() {
         val normalized = VoiceCommandNormalizer.normalize(" Открой   калькулятор! ")
         assertEquals("открой калькулятор", normalized)
