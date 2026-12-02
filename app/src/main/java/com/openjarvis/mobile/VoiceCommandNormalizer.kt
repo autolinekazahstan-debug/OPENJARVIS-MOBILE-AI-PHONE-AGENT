@@ -46,6 +46,8 @@ object VoiceCommandNormalizer {
 
     fun normalize(input: String): String {
         val normalized = canonicalize(input)
+            .removePrefix("джарвис ")
+            .trim()
         return aliases[normalized] ?: normalized
     }
 
