@@ -329,9 +329,9 @@ class VoiceListeningService : Service() {
             VoiceCommandAction.YOUTUBE_ON -> launch("com.google.android.youtube", "Открываю YouTube")
             VoiceCommandAction.TV_ON -> launchInstalledApp(
                 listOf("es.ottplayer.tv", "com.ottplayer.tv", "com.ottplayer"),
-                listOf("ott player", "ottplayer"),
-                "OTT Player",
-                "Открываю OTT Player"
+                listOf("ottplayer"),
+                "OttPlayer",
+                "Открываю OttPlayer"
             )
             VoiceCommandAction.MOVIES_ON -> launchInstalledApp(
                 listOf("ru.zona.app", "com.zona", "ru.zona"),
@@ -407,7 +407,10 @@ class VoiceListeningService : Service() {
             installed.firstOrNull { info ->
                 val label = packageManager.getApplicationLabel(info.activityInfo.applicationInfo)
                     .toString().lowercase(java.util.Locale.ROOT)
-                label.contains(wanted)
+                    .replace(Regex("[^\\p{L}\\p{N}]"), "")
+                val expected = wanted.lowercase(java.util.Locale.ROOT)
+                    .replace(Regex("[^\\p{L}\\p{N}]"), "")
+                label == expected
             }
         }
         val target = preferred ?: byLabel
