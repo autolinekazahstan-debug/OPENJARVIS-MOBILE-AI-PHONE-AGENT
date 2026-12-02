@@ -364,6 +364,8 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             VoiceCommandAction.PHONE_OFF -> respond("Android не разрешает обычному приложению выключать питание телефона. Если ты имел в виду выключить экран, скажи «Выключить экран».")
             VoiceCommandAction.NAVIGATOR_OFF -> performNavigation(GLOBAL_HOME)
             VoiceCommandAction.YOUTUBE_ON -> launchApp("com.google.android.youtube", "YouTube")
+            VoiceCommandAction.TV_ON -> launchInstalledAppByLabel(listOf("ottplayer"), "OttPlayer")
+            VoiceCommandAction.MOVIES_ON -> launchInstalledAppByLabel(listOf("zona", "lift"), "приложение для фильмов")
             VoiceCommandAction.YOUTUBE_OFF -> performNavigation(GLOBAL_HOME)
             VoiceCommandAction.HOME -> performNavigation(GLOBAL_HOME)
             VoiceCommandAction.SPLIT_SCREEN -> toggleSplitScreen()
@@ -607,6 +609,29 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         runCatching { startActivity(launchIntent) }
             .onSuccess { respond("Открываю $label") }
             .onFailure { respond("Не удалось открыть $label") }
+    }
+
+    private fun launchInstalledAppByLabel(labelMatches: List<String>, displayName: String) {
+        val launcherIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val installed = packageManager.queryIntentActivities(launcherIntent, 0)
+        val target = labelMatches.firstNotNullOfOrNull { wanted ->
+            installed.firstOrNull { info ->
+                val label = packageManager.getApplicationLabel(info.activityInfo.applicationInfo)
+                    .toString().lowercase(java.util.Locale.ROOT)
+                    .replace(Regex("[^\\p{L}\\p{N}]"), "")
+                label == wanted.lowercase(java.util.Locale.ROOT)
+                    .replace(Regex("[^\\p{L}\\p{N}]"), "")
+            }
+        }
+        if (target == null) {
+            respond("$displayName не найдено. Установи приложение и повтори команду")
+            return
+        }
+        val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+            .setClassName(target.activityInfo.packageName, target.activityInfo.name)
+        runCatching { startActivity(intent) }
+            .onSuccess { respond("Открываю $displayName") }
+            .onFailure { respond("Android не разрешил открыть $displayName") }
     }
 
     private fun performNavigation(action: Int) {
