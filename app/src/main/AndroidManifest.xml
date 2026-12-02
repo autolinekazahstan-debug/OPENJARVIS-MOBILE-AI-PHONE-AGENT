@@ -27,6 +27,9 @@
         <package android:name="com.google.android.car.radio" />
         <package android:name="com.syu.radio" />
         <package android:name="com.ts.MainUI" />
+        <package android:name="ru.yandex.yandexmaps" />
+        <package android:name="ru.yandex.yandexnavi" />
+        <package android:name="com.waze" />
     </queries>
 
     <application

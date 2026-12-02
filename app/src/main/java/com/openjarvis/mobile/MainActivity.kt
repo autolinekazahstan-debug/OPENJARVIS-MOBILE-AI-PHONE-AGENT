@@ -65,6 +65,12 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             else respond("Для голосовых команд нужно разрешить доступ к микрофону.")
         }
 
+    private val notificationPermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            if (!granted) statusText = "Уведомления отключены. Android может скрыть постоянный индикатор фонового микрофона."
+            launchVoiceService(notificationDenied = !granted)
+        }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         tts = TextToSpeech(this, this)
@@ -174,10 +180,17 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                         }
                         Spacer(Modifier.height(14.dp))
                         Text(
-                            "Пока доступны базовые команды. Для кнопок «Назад» и «Домой» включи службу специальных возможностей.",
+                            "Для команд «Главный экран», «Принять», «Отменить» и блокировки экрана включи службу специальных возможностей. На Android 14+ микрофонную службу нужно запускать кнопкой из открытого приложения. На некоторых магнитолах отключи оптимизацию батареи.",
                             color = Color(0xFF7892AA),
                             fontSize = 12.sp
                         )
+                        OutlinedButton(
+                            onClick = {
+                                runCatching { startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
+                                    .onFailure { statusText = "Открой настройки батареи и разреши фоновую работу Jarvis" }
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("НАСТРОЙКИ РАБОТЫ В ФОНЕ") }
                     }
                 }
             }
@@ -252,10 +265,28 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             respond("Сначала загрузи русскую офлайн-модель распознавания.")
             return
         }
+        if (!offlineTts.isReady()) {
+            respond("Сначала загрузи русский офлайн-голос. Без него Джарвис не сможет ответить голосом.")
+            return
+        }
+        if (android.os.Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            notificationPermissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+            return
+        }
+        launchVoiceService()
+    }
+
+    private fun launchVoiceService(notificationDenied: Boolean = false) {
         val intent = Intent(this, VoiceListeningService::class.java).setAction(VoiceListeningService.ACTION_START)
         try {
             if (android.os.Build.VERSION.SDK_INT >= 26) startForegroundService(intent) else startService(intent)
-            statusText = "Фоновое ожидание запущено. Можно выйти из приложения."
+            statusText = if (notificationDenied) {
+                "Фоновое ожидание запущено, но уведомления запрещены Android."
+            } else {
+                "Фоновое ожидание запущено. Можно выйти из приложения."
+            }
         } catch (error: Exception) {
             respond("Не удалось запустить голосовую службу: ${error.message ?: "ошибка Android"}")
         }

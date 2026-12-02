@@ -47,13 +47,29 @@ class VoiceListeningService : Service() {
     private var tts: SherpaOfflineTts? = null
     private var wakeController: WakeWordSessionController? = null
     private var wakeLock: PowerManager.WakeLock? = null
+    private var systemTts: android.speech.tts.TextToSpeech? = null
+    @Volatile private var systemTtsReady = false
     private lateinit var overlay: JarvisOverlayController
     @Volatile private var speaking = false
 
     override fun onBind(intent: Intent?): IBinder? = null
 
+    override fun onCreate() {
+        super.onCreate()
+        systemTts = android.speech.tts.TextToSpeech(this) { status ->
+            val engine = systemTts
+            systemTtsReady = status == android.speech.tts.TextToSpeech.SUCCESS &&
+                engine != null &&
+                engine.setLanguage(java.util.Locale("ru", "RU")) !in setOf(
+                    android.speech.tts.TextToSpeech.LANG_MISSING_DATA,
+                    android.speech.tts.TextToSpeech.LANG_NOT_SUPPORTED
+                )
+        }
+    }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
+            if (::overlay.isInitialized) overlay.hide()
             stopListening()
             stopSelf()
             return START_NOT_STICKY
@@ -158,6 +174,7 @@ class VoiceListeningService : Service() {
         } catch (error: Throwable) {
             updateNotification("Ошибка голосового режима: ${error.message ?: "неизвестно"}")
         } finally {
+            if (::overlay.isInitialized) overlay.hide()
             releaseAudio()
             running.set(false)
             stopSelf()
@@ -190,14 +207,33 @@ class VoiceListeningService : Service() {
     }
 
     private fun speak(text: String) {
-        val engine = tts ?: return
-        if (!engine.isReady()) {
-            updateNotification("Команда принята; загрузи русский голос Piper для ответа")
-            return
-        }
         speaking = true
         try {
-            engine.speak(text)
+            val offline = tts
+            if (offline?.isReady() == true) {
+                offline.speak(text)
+            } else {
+                val system = systemTts
+                if (!systemTtsReady || system == null) {
+                    updateNotification("Русский голос не готов. Загрузи офлайн-голос Piper в приложении")
+                    return
+                }
+                val completed = java.util.concurrent.CountDownLatch(1)
+                val utteranceId = "car-jarvis-${android.os.SystemClock.elapsedRealtime()}"
+                system.setOnUtteranceProgressListener(object : android.speech.tts.UtteranceProgressListener() {
+                    override fun onStart(id: String?) = Unit
+                    override fun onDone(id: String?) { completed.countDown() }
+                    @Deprecated("Deprecated by Android")
+                    override fun onError(id: String?) { completed.countDown() }
+                    override fun onError(id: String?, errorCode: Int) { completed.countDown() }
+                })
+                val result = system.speak(text, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, utteranceId)
+                if (result == android.speech.tts.TextToSpeech.ERROR) {
+                    updateNotification("Системный голос не смог произнести ответ")
+                } else {
+                    completed.await(15, java.util.concurrent.TimeUnit.SECONDS)
+                }
+            }
         } catch (error: Throwable) {
             updateNotification("Ошибка голосового ответа: ${error.message ?: "TTS"}")
         } finally {
@@ -226,8 +262,9 @@ class VoiceListeningService : Service() {
             VoiceCommandAction.PREVIOUS_TRACK -> mediaKey(KeyEvent.KEYCODE_MEDIA_PREVIOUS, "Переключаю на предыдущую песню")
             VoiceCommandAction.NEXT_TRACK -> mediaKey(KeyEvent.KEYCODE_MEDIA_NEXT, "Переключаю на следующую песню")
             VoiceCommandAction.PLAY -> mediaKey(KeyEvent.KEYCODE_MEDIA_PLAY, "Воспроизвожу")
-            VoiceCommandAction.STOP, VoiceCommandAction.BLUETOOTH_MUSIC_OFF, VoiceCommandAction.RADIO_OFF ->
-                mediaKey(KeyEvent.KEYCODE_MEDIA_PAUSE, "Останавливаю воспроизведение")
+            VoiceCommandAction.STOP -> mediaKey(KeyEvent.KEYCODE_MEDIA_PAUSE, "Команда паузы отправлена активному медиаплееру")
+            VoiceCommandAction.BLUETOOTH_MUSIC_OFF -> mediaKey(KeyEvent.KEYCODE_MEDIA_PAUSE, "Отправила команду паузы Bluetooth-медиасессии; прошивка может её не поддерживать")
+            VoiceCommandAction.RADIO_OFF -> controlRadio(false)
             VoiceCommandAction.HOME, VoiceCommandAction.YOUTUBE_OFF, VoiceCommandAction.NAVIGATOR_OFF ->
                 if (JarvisAccessibilityService.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_HOME)) "Возвращаюсь на главный экран" else "Включи службу специальных возможностей Jarvis"
             VoiceCommandAction.YOUTUBE_ON -> launch("com.google.android.youtube", "Открываю YouTube")
@@ -238,10 +275,10 @@ class VoiceListeningService : Service() {
             VoiceCommandAction.CANCEL -> if (JarvisAccessibilityService.clickVisibleChoice(false)) "Отменяю" else "Не нашла кнопку отмены"
             VoiceCommandAction.SPLIT_SCREEN -> if (Build.VERSION.SDK_INT >= 24 && JarvisAccessibilityService.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_TOGGLE_SPLIT_SCREEN)) "Включаю разделение экрана" else "Разделение экрана недоступно"
             VoiceCommandAction.SCREEN_OFF -> if (Build.VERSION.SDK_INT >= 28 && JarvisAccessibilityService.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_LOCK_SCREEN)) "Блокирую экран" else "Не удалось выключить экран"
-            VoiceCommandAction.SCREEN_ON -> "Для включения экрана используй кнопку питания или настройку магнитолы"
+            VoiceCommandAction.SCREEN_ON -> wakeScreen()
             VoiceCommandAction.PHONE_ON -> "Телефон уже включён"
             VoiceCommandAction.PHONE_OFF -> "Обычное приложение Android не может выключить питание телефона"
-            VoiceCommandAction.RADIO_ON -> "Открой приложение радио магнитолы; его пакет зависит от модели"
+            VoiceCommandAction.RADIO_ON -> controlRadio(true)
             VoiceCommandAction.BLUETOOTH_MUSIC_ON -> openMusic()
             VoiceCommandAction.BRIGHTNESS_UP -> changeBrightness(30)
             VoiceCommandAction.BRIGHTNESS_DOWN -> changeBrightness(-30)
@@ -250,6 +287,40 @@ class VoiceListeningService : Service() {
             VoiceCommandAction.TIRE_PRESSURE -> "Давление в шинах появится после подключения совместимого TPMS или OBD"
             null -> "Не распознала эту команду. Повтори её короче"
         }
+    }
+
+    private fun controlRadio(enable: Boolean): String {
+        if (!enable) {
+            return mediaKey(KeyEvent.KEYCODE_MEDIA_PAUSE, "Команда паузы отправлена. Остановка FM-радио зависит от прошивки магнитолы")
+        }
+        val candidates = listOf("com.android.car.radio", "com.google.android.car.radio", "com.syu.radio", "com.ts.MainUI")
+        val target = candidates.firstNotNullOfOrNull { packageName ->
+            packageManager.getLaunchIntentForPackage(packageName)
+        } ?: return "Приложение радио не найдено. Нужен пакет радио именно этой магнитолы"
+        return runCatching {
+            target.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            startActivity(target)
+            "Открываю радио магнитолы"
+        }.getOrElse { "Android не разрешил открыть приложение радио" }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun wakeScreen(): String {
+        val power = getSystemService(POWER_SERVICE) as PowerManager
+        if (power.isInteractive) return "Экран уже включён"
+        return runCatching {
+            val wake = power.newWakeLock(
+                PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP,
+                "CarJarvis:WakeScreen"
+            )
+            try {
+                wake.acquire(3_000L)
+                val awake = power.isInteractive
+                if (awake) "Экран включён" else "Android или прошивка не разрешили включить экран голосом"
+            } finally {
+                if (wake.isHeld) wake.release()
+            }
+        }.getOrElse { "Android не разрешил разбудить экран" }
     }
 
     private fun launch(packageName: String, message: String): String {
@@ -266,8 +337,17 @@ class VoiceListeningService : Service() {
     private fun openMusic(): String {
         val intent = Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_MUSIC)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        return runCatching { startActivity(intent); "Открываю музыкальное приложение" }
-            .getOrElse { "Не удалось открыть музыкальное приложение" }
+        return if (intent.resolveActivity(packageManager) != null) {
+            runCatching {
+                startActivity(intent)
+                "Открываю музыкальное приложение. Для Bluetooth выбери соответствующий источник"
+            }.getOrElse { "Android не разрешил открыть музыкальное приложение" }
+        } else {
+            runCatching {
+                startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                "Открываю настройки Bluetooth. Подключи аудиоустройство"
+            }.getOrElse { "Не удалось открыть музыкальное приложение или настройки Bluetooth" }
+        }
     }
 
     private fun mediaKey(code: Int, message: String): String {
@@ -369,7 +449,11 @@ class VoiceListeningService : Service() {
     }
 
     override fun onDestroy() {
+        if (::overlay.isInitialized) overlay.hide()
         stopListening()
+        runCatching { systemTts?.stop() }
+        runCatching { systemTts?.shutdown() }
+        systemTts = null
         super.onDestroy()
     }
 }
