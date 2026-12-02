@@ -88,7 +88,7 @@ class VoiceCommandNormalizerTest {
         val actions = commands.map { command ->
             VoiceCommandRouter.resolve(VoiceCommandNormalizer.normalize(command))
         }
-        assertEquals(37, VoiceCommandRouter.supportedCommands().size)
+        assertEquals(41, VoiceCommandRouter.supportedCommands().size)
         assertEquals(35, actions.toSet().size)
         assertEquals(35, actions.count { it != null })
     }
