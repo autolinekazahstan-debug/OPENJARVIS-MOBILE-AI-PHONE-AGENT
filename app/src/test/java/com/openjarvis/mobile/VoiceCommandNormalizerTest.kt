@@ -124,6 +124,27 @@ class AddedMusicVoiceCommandsTest {
         assertEquals(VoiceCommandAction.NEXT_TRACK, VoiceCommandRouter.resolve(VoiceCommandNormalizer.normalize("Следующая песня")))
         assertEquals(VoiceCommandAction.PREVIOUS_TRACK, VoiceCommandRouter.resolve(VoiceCommandNormalizer.normalize("Предыдущая песня")))
     }
+
+    @Test fun naturalTrackPhrasesResolveToTheSameMediaActions() {
+        listOf(
+            "Джарвис, следующая песня",
+            "Следующий трек",
+            "Переключи песню вперёд",
+            "Включи следующую песню"
+        ).forEach { phrase ->
+            assertEquals("Next-track phrase failed: $phrase", VoiceCommandAction.NEXT_TRACK,
+                VoiceCommandRouter.resolve(VoiceCommandNormalizer.normalize(phrase)))
+        }
+        listOf(
+            "Джарвис, предыдущая песня",
+            "Предыдущий трек",
+            "Верни предыдущую песню",
+            "Переключи песню назад"
+        ).forEach { phrase ->
+            assertEquals("Previous-track phrase failed: $phrase", VoiceCommandAction.PREVIOUS_TRACK,
+                VoiceCommandRouter.resolve(VoiceCommandNormalizer.normalize(phrase)))
+        }
+    }
 }
 
 class KazakhVoiceAliasesTest {
