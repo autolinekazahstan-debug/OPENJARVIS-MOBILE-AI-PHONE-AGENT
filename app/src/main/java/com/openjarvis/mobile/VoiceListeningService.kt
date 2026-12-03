@@ -184,10 +184,13 @@ class VoiceListeningService : Service() {
         val recognized = asr?.transcribe(samples)?.trim().orEmpty()
         if (recognized.isBlank()) return
         if (VoiceCommandNormalizer.isGoodbye(recognized)) {
-            speak(if (isKazakh()) "Сау болыңыз, мырза." else "До свидания, сэр.")
+            // "Отдохни" ends only the active command session. Keep the foreground
+            // microphone service, AudioRecord, VAD and ASR alive so the wake phrase
+            // can start the next session without opening the app or pressing a button.
+            wakeController?.reset()
             if (::overlay.isInitialized) overlay.hide()
-            stopListening()
-            stopSelf()
+            updateNotification(if (isKazakh()) "«Джарвис» сөзін күтемін" else "Слушаю слово «Джарвис»")
+            speak(if (isKazakh()) "Сау болыңыз, мырза." else "До свидания, сэр.")
             return
         }
         val event = wakeController?.onUtterance(
