@@ -32,7 +32,8 @@ enum class OfflineModelPackage(
         "tts-models",
         "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-ru_RU-denis-medium.tar.bz2",
         "models/tts/vits-piper-ru_RU-denis-medium",
-        67_190_991L
+        67_190_991L,
+        "efa4c18e0b5e32b81d1b6df36b9d312831e5d545200e27848ef926a4cd930300"
     )
 }
 
@@ -51,7 +52,8 @@ class OfflineModelInstaller(context: Context) {
         tempDir.deleteRecursively()
         archive.delete()
         try {
-            val expectedArchiveSha256 = fetchReleaseAssetSha256(model.releaseTag, model.archiveName)
+            val expectedArchiveSha256 = model.expectedArchiveSha256
+                ?: fetchReleaseAssetSha256(model.releaseTag, model.archiveName)
             val extraSpace = if (model == OfflineModelPackage.RUSSIAN_ASR) 80L else 100L
             val fallbackSpace = if (model == OfflineModelPackage.RUSSIAN_ASR) 350L else 200L
             download(
@@ -63,11 +65,13 @@ class OfflineModelInstaller(context: Context) {
                 onProgress
             )
             require(archive.length() == model.expectedArchiveBytes) {
-                "Размер архива модели не совпадает с закреплённой версией"
+                "Размер архива ${model.archiveName} не совпадает: получено ${archive.length()} байт, ожидалось ${model.expectedArchiveBytes} байт"
             }
             val actualArchiveSha256 = sha256(archive)
             if (expectedArchiveSha256 != null) require(actualArchiveSha256 == expectedArchiveSha256) {
-                "SHA-256 архива модели не совпадает с контрольной суммой GitHub"
+                "SHA-256 архива ${model.archiveName} не совпадает: получено $actualArchiveSha256, ожидалось $expectedArchiveSha256"
+            } else if (model == OfflineModelPackage.RUSSIAN_TTS) {
+                error("Для русской модели Denis не задана закреплённая SHA-256")
             }
             extractAllowedFiles(archive, tempDir, model)
             if (model == OfflineModelPackage.RUSSIAN_ASR) installVadModel(tempDir)
@@ -304,7 +308,7 @@ class OfflineModelInstaller(context: Context) {
             70L * 1024L * 1024L
         ) { _, _ -> }
         require(downloadedVoice.length() == 63_221_984L) {
-            "Загружена не та версия русской модели голоса Denis"
+            "Размер файла русской модели Denis не совпадает: получено ${downloadedVoice.length()} байт, ожидалось 63221984 байт"
         }
         require(md5(downloadedVoice) == "0fdddcfaf23c01e9804bab8004e7d725") {
             "Контрольная сумма русской модели голоса Denis не совпадает с закреплённой версией"
