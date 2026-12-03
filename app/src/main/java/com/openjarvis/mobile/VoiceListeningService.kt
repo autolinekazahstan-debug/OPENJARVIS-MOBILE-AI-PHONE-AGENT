@@ -190,8 +190,12 @@ class VoiceListeningService : Service() {
             stopSelf()
             return
         }
-        val event = wakeController?.onUtterance(recognized, android.os.SystemClock.elapsedRealtime())
-            ?: return
+        val event = wakeController?.onUtterance(
+            recognized,
+            android.os.SystemClock.elapsedRealtime()
+        ) { phrase ->
+            VoiceCommandRouter.resolve(VoiceCommandNormalizer.normalize(phrase)) != null
+        } ?: return
         when (event.type) {
             WakeWordSessionController.EventType.WAKE_WORD_DETECTED -> {
                 updateNotification("Активная сессия: команды без повторного обращения")
