@@ -50,6 +50,16 @@ object VoiceCommandNormalizer {
         command("Давление в шинах", "проверь давление в шинах", "покажи давление в шинах", "шиналардағы қысым", "дөңгелектегі қысым")
     }
 
+    fun isStopListening(input: String): Boolean {
+        val phrase = canonicalize(input)
+            .replace(Regex("^джарвис\\s+"), "")
+            .trim()
+        return phrase in setOf(
+            "отдохни", "останови прослушивание", "выключи микрофон",
+            "прекрати слушать", "остановить голосовой режим"
+        )
+    }
+
     fun isGoodbye(input: String): Boolean {
         val phrase = canonicalize(input)
         return phrase in setOf(
