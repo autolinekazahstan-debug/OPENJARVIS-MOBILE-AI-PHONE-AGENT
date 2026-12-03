@@ -34,23 +34,32 @@ class WakeWordSessionController(
         require(commandWindowMs > 0L) { "Inactivity window must be positive" }
     }
 
-    fun onUtterance(phrase: String, nowMs: Long): Event {
+    fun onUtterance(
+        phrase: String,
+        nowMs: Long,
+        isKnownCommand: (String) -> Boolean = { true }
+    ): Event {
         if (expireIfNeeded(nowMs)) {
             // The phrase that arrives after expiry is not treated as a command.
             // It can only start a fresh session if it contains the wake word.
-            return detectWakeWord(phrase, nowMs)
+            return detectWakeWord(phrase, nowMs, isKnownCommand)
         }
         val normalized = normalize(phrase)
         if (normalized.isEmpty()) return Event(EventType.WAITING)
 
         if (state == State.WAITING_FOR_COMMAND) {
+            if (!isKnownCommand(normalized)) return Event(EventType.IGNORED)
             inactivityDeadlineMs = nowMs + commandWindowMs
             return Event(EventType.COMMAND_READY, normalized)
         }
-        return detectWakeWord(normalized, nowMs)
+        return detectWakeWord(normalized, nowMs, isKnownCommand)
     }
 
-    private fun detectWakeWord(phrase: String, nowMs: Long): Event {
+    private fun detectWakeWord(
+        phrase: String,
+        nowMs: Long,
+        isKnownCommand: (String) -> Boolean
+    ): Event {
         val normalized = normalize(phrase)
         if (normalized.isEmpty()) return Event(EventType.IGNORED)
         val words = normalized.split(" ")
@@ -62,7 +71,7 @@ class WakeWordSessionController(
         val command = words.drop(wakeIndex + 1).joinToString(" ").trim()
         state = State.WAITING_FOR_COMMAND
         inactivityDeadlineMs = nowMs + commandWindowMs
-        return if (command.isNotEmpty()) {
+        return if (command.isNotEmpty() && isKnownCommand(command)) {
             Event(EventType.COMMAND_READY, command)
         } else {
             Event(EventType.WAKE_WORD_DETECTED)
