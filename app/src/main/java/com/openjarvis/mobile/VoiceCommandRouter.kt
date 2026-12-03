@@ -11,7 +11,8 @@ enum class VoiceCommandAction {
     PREVIOUS_TRACK, NEXT_TRACK, VOLUME_UP, VOLUME_DOWN,
     PLAY, STOP, SCREEN_OFF, SCREEN_ON, CAMERA_ON, CAMERA_OFF,
     ACCEPT, CANCEL, SOUND_ON, SOUND_OFF, BRIGHTNESS_UP,
-    BRIGHTNESS_DOWN, BRIGHTNESS_MAX, BRIGHTNESS_MIN, TIRE_PRESSURE
+    BRIGHTNESS_DOWN, BRIGHTNESS_MAX, BRIGHTNESS_MIN, TIRE_PRESSURE,
+    TV_OPEN, TV_CLOSE, MOVIES_OPEN, MOVIES_CLOSE
 }
 
 object VoiceCommandRouter {
@@ -46,7 +47,11 @@ object VoiceCommandRouter {
         "уменьшить яркость" to VoiceCommandAction.BRIGHTNESS_DOWN,
         "максимальная яркость" to VoiceCommandAction.BRIGHTNESS_MAX,
         "минимальная яркость" to VoiceCommandAction.BRIGHTNESS_MIN,
-        "давление в шинах" to VoiceCommandAction.TIRE_PRESSURE
+        "давление в шинах" to VoiceCommandAction.TIRE_PRESSURE,
+        "открыть телевизор" to VoiceCommandAction.TV_OPEN,
+        "закрыть телевизор" to VoiceCommandAction.TV_CLOSE,
+        "открыть фильмы" to VoiceCommandAction.MOVIES_OPEN,
+        "закрыть фильмы" to VoiceCommandAction.MOVIES_CLOSE
     )
 
     fun resolve(normalizedCommand: String): VoiceCommandAction? = actions[normalizedCommand]
