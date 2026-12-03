@@ -5,12 +5,19 @@ import org.junit.Test
 
 class VoiceCommandNormalizerTest {
     @Test
+    fun restCommandStopsListeningWithoutBeingTreatedAsFarewell() {
+        listOf("Джарвис, отдохни", "Отдохни, Джарвис", "Отдохни", "Привет, Джарвис, отдохни").forEach {
+            assertEquals(true, VoiceCommandNormalizer.isStopListening(it))
+            assertEquals(false, VoiceCommandNormalizer.isGoodbye(it))
+        }
+    }
+
+    @Test
     fun goodbyePhraseIsRecognizedOnlyAsAStandalonePhrase() {
         assertEquals(true, VoiceCommandNormalizer.isGoodbye("Пока, Джарвис!"))
         assertEquals(true, VoiceCommandNormalizer.isGoodbye("До свидания, Джарвис"))
-        assertEquals(true, VoiceCommandNormalizer.isGoodbye("Джарвис, отдохни"))
-        assertEquals(true, VoiceCommandNormalizer.isGoodbye("Отдохни, Джарвис"))
-        assertEquals(true, VoiceCommandNormalizer.isGoodbye("Отдохни"))
+        assertEquals(true, VoiceCommandNormalizer.isGoodbye("Пока, Джарвис!"))
+        assertEquals(true, VoiceCommandNormalizer.isGoodbye("До свидания, Джарвис"))
         assertEquals(true, VoiceCommandNormalizer.isGoodbye("Привет, Джарвис, отдохни"))
         assertEquals(true, VoiceCommandNormalizer.isGoodbye("Сау бол, Джарвис"))
         assertEquals(false, VoiceCommandNormalizer.isGoodbye("Пока не выключай музыку"))
