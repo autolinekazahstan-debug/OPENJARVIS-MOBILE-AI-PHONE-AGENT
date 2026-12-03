@@ -54,6 +54,8 @@ object VoiceCommandNormalizer {
         val phrase = canonicalize(input)
         return phrase in setOf(
             "пока джарвис", "до свидания джарвис",
+            "джарвис отдохни", "отдохни джарвис",
+            "джарвис отдыхай", "отдыхай джарвис",
             "сау бол джарвис", "сау болыңыз джарвис"
         )
     }
