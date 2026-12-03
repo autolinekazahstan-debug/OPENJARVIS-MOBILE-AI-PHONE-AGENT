@@ -29,11 +29,11 @@ class VoiceSessionGateTest {
     }
 
     @Test
-    fun unrelatedSpeechConsumesSessionWithoutProducingAnErrorReply() {
+    fun unrelatedSpeechConsumesSessionAndIsSilentlyIgnored() {
         val gate = VoiceSessionGate()
         gate.onRecognizedText("Привет, Джарвис", 0L)
         assertEquals(
-            VoiceSessionGate.Event.CommandCandidate("сегодня хорошая погода"),
+            VoiceSessionGate.Event.Ignore,
             gate.onRecognizedText("Сегодня хорошая погода", 1_000L)
         )
         assertEquals(VoiceSessionGate.State.WAITING_FOR_WAKE_WORD, gate.state)
