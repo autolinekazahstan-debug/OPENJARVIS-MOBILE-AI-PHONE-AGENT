@@ -1,7 +1,7 @@
 # CAR JARVIS VOICE — wake-word listening
 
 ## Implemented in this branch
-- `WakeWordSessionController`: deterministic session logic for the Russian wake phrase `Джарвис`, a 7-second command window, and combined wake phrase + command utterances.
+- `WakeWordSessionController`: deterministic session logic for the Russian wake phrase `Джарвис`, a three-minute inactivity timeout, and combined wake phrase + command utterances.
 - `VoiceListeningService`: user-started microphone foreground service with a single long-lived `AudioRecord`, Silero VAD speech segmentation, and local Russian Zipformer decoding.
 - Android manifest declares microphone foreground-service permissions, microphone service type, and wake lock.
 - Main screen starts/stops the listening service; the persistent notification also has a stop action.
@@ -22,6 +22,6 @@
 - Android OEM power management may still stop long-running work. Test on the actual TEYES CC3 hardware before calling it production-ready.
 
 ## Verification status
-- The Kotlin service and manifest changes are committed to this branch.
-- A successful CI run for the earlier state-machine-only commit does **not** validate this service implementation. A fresh GitHub Actions run for the current head commit is still required.
-- No final APK has been published from this change. Physical microphone, wake-word accuracy, audio echo, command execution and screen-off behavior still require device testing.
+- The Kotlin service and manifest changes are committed to main.
+- The current main branch CI validates compilation, JVM tests, ASR model bundling and debug APK assembly. Physical microphone, wake-word accuracy, audio echo, command execution and screen-off behavior still require device testing.
+- A debug APK artifact is attached to the successful CI run; it is not a production-signed release. Physical microphone, wake-word accuracy, audio echo, command execution and screen-off behavior still require device testing.
