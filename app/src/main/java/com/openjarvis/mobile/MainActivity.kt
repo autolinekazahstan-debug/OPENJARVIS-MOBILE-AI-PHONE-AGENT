@@ -82,7 +82,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center
                     ) {
-                        Text("OPENJARVIS", color = Color(0xFF75D7FF), fontSize = 14.sp)
+                        Text("CAR JARVIS VOICE", color = Color(0xFF75D7FF), fontSize = 14.sp)
                         Text("МОБИЛЬНЫЙ АССИСТЕНТ", color = Color.White, fontSize = 25.sp)
                         Spacer(Modifier.height(8.dp))
                         Text("Голосовое управление смартфоном", color = Color(0xFF9DB5CC))
@@ -105,14 +105,14 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                         Spacer(Modifier.height(22.dp))
                         Text("ГОЛОСОВОЕ УПРАВЛЕНИЕ БЕЗ КЛЮЧЕЙ", color = Color(0xFF75D7FF), fontSize = 12.sp)
                         Text(
-                            "31 основная команда выполняется локально. После загрузки русской модели распознавание не требует интернета. Свободный чат с большой языковой моделью не включён и не нужен для этих команд.",
+                            "35 голосовых команд выполняются локально. После загрузки русской модели распознавание не требует интернета. Свободный чат с большой языковой моделью не включён и не нужен для этих команд.",
                             color = Color(0xFF9DB5CC),
                             fontSize = 13.sp
                         )
                         OutlinedButton(
                             onClick = { showCommandList = !showCommandList },
                             modifier = Modifier.fillMaxWidth()
-                        ) { Text(if (showCommandList) "СКРЫТЬ СПИСОК КОМАНД" else "ПОКАЗАТЬ 31 КОМАНДУ") }
+                        ) { Text(if (showCommandList) "СКРЫТЬ СПИСОК КОМАНД" else "ПОКАЗАТЬ 35 КОМАНД") }
                         if (showCommandList) {
                             Text(
                                 listOf(
@@ -125,7 +125,8 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                                     "Выключить экран", "Включить экран", "Включить камеру",
                                     "Выключить камеру", "Принять", "Отменить", "Включить звук",
                                     "Выключить звук", "Увеличить яркость", "Уменьшить яркость",
-                                    "Максимальная яркость", "Минимальная яркость", "Давление в шинах"
+                                    "Максимальная яркость", "Минимальная яркость", "Давление в шинах",
+                                    "Открыть телевизор", "Закрыть телевизор", "Открыть фильмы", "Закрыть фильмы"
                                 ).mapIndexed { index, item -> "${index + 1}. $item" }.joinToString("\n"),
                                 color = Color.White,
                                 fontSize = 13.sp,
@@ -306,6 +307,10 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             VoiceCommandAction.BRIGHTNESS_MAX -> setBrightness(255)
             VoiceCommandAction.BRIGHTNESS_MIN -> setBrightness(10)
             VoiceCommandAction.TIRE_PRESSURE -> respond("Данные о давлении в шинах пока не подключены. Нужен совместимый TPMS или OBD-адаптер.")
+            VoiceCommandAction.TV_OPEN -> openTvApplication()
+            VoiceCommandAction.TV_CLOSE -> performNavigation(GLOBAL_HOME)
+            VoiceCommandAction.MOVIES_OPEN -> openMoviesApplication()
+            VoiceCommandAction.MOVIES_CLOSE -> performNavigation(GLOBAL_HOME)
             null -> handleAdditionalCommand(command, text)
         }
     }
@@ -514,6 +519,48 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         )
         val match = apps.firstOrNull { text.contains(it.first) } ?: return null
         return match.second to match.third
+    }
+
+    private fun openTvApplication() {
+        val candidates = listOf(
+            "com.droidlogic.tvinput", "com.google.android.tv", "com.android.tv",
+            "com.mitv.tv", "com.tcl.tv", "com.samsung.tvplus"
+        )
+        val target = candidates.firstNotNullOfOrNull { packageName ->
+            packageManager.getLaunchIntentForPackage(packageName)?.let { packageName to it }
+        }
+        if (target == null) {
+            respond("Приложение телевизора не найдено. Нужен пакет ТВ-приложения, установленного на этой магнитоле.")
+            return
+        }
+        runCatching { startActivity(target.second) }
+            .onSuccess { respond("Открываю телевизор") }
+            .onFailure { respond("Не удалось открыть телевизор") }
+    }
+
+    private fun openMoviesApplication() {
+        val candidates = listOf(
+            "ru.ivi.client", "ru.kinopoisk", "ru.okko", "com.megogo.application",
+            "com.kion.android", "com.wink", "com.netflix.mediaclient",
+            "com.google.android.youtube"
+        )
+        val target = candidates.firstNotNullOfOrNull { packageName ->
+            packageManager.getLaunchIntentForPackage(packageName)?.let { packageName to it }
+        }
+        if (target == null) {
+            val videoIntent = Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_VIDEO)
+            if (videoIntent.resolveActivity(packageManager) != null) {
+                runCatching { startActivity(videoIntent) }
+                    .onSuccess { respond("Открываю видеоприложение") }
+                    .onFailure { respond("Не удалось открыть приложение с фильмами") }
+            } else {
+                respond("Не найдено приложение для фильмов. Установи видеосервис или плеер.")
+            }
+            return
+        }
+        runCatching { startActivity(target.second) }
+            .onSuccess { respond("Открываю приложение для фильмов") }
+            .onFailure { respond("Не удалось открыть приложение для фильмов") }
     }
 
     private fun launchApp(packageName: String, label: String) {
