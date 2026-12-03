@@ -6,12 +6,12 @@ import org.junit.Test
 
 class MovieSearchRequestParserTest {
     @Test fun parsesTitleFromRussianVoiceSearch() {
-        assertEquals(MovieSearchRequest("интерстеллар"), MovieSearchRequestParser.parse("Джарвис, найди фильм Интерстеллар"))
+        assertEquals(MovieSearchRequest("Интерстеллар"), MovieSearchRequestParser.parse("Джарвис, найди фильм Интерстеллар"))
     }
 
     @Test fun parsesOptionalAppChoiceInRussianAndEnglish() {
-        assertEquals(MovieSearchRequest("дюна", MovieApp.ZONA), MovieSearchRequestParser.parse("Найди мне фильм Дюна в Zona"))
-        assertEquals(MovieSearchRequest("матрица", MovieApp.LIFT), MovieSearchRequestParser.parse("Поищи кино Матрица в Lift"))
+        assertEquals(MovieSearchRequest("Дюна", MovieApp.ZONA), MovieSearchRequestParser.parse("Найди мне фильм Дюна в Zona"))
+        assertEquals(MovieSearchRequest("Матрица", MovieApp.LIFT), MovieSearchRequestParser.parse("Поищи кино Матрица в Lift"))
         assertEquals(MovieSearchRequest("интерстеллар", MovieApp.LIFT), MovieSearchRequestParser.parse("Найди фильм Интерстеллар в лифте"))
     }
 
