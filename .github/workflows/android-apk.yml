@@ -55,6 +55,15 @@ jobs:
           grep -qi "rdh base model" /tmp/denis-voice-check/MODEL_CARD
           grep -qi "CC0" /tmp/denis-voice-check/MODEL_CARD
 
+      - name: Verify pinned Denis TTS archive
+        run: |
+          set -euo pipefail
+          URL="https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-ru_RU-denis-medium.tar.bz2"
+          curl --fail --location --retry 3 --retry-delay 2 "$URL" -o /tmp/denis-voice-check/denis.tar.bz2
+          test "$(stat -c '%s' /tmp/denis-voice-check/denis.tar.bz2)" = "67190991"
+          echo "efa4c18e0b5e32b81d1b6df36b9d312831e5d545200e27848ef926a4cd930300  /tmp/denis-voice-check/denis.tar.bz2" | sha256sum --check -
+          bzip2 -t /tmp/denis-voice-check/denis.tar.bz2
+
       - name: Download pinned sherpa-onnx Android runtime
         run: bash scripts/fetch_sherpa_onnx.sh
 
