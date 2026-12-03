@@ -92,10 +92,10 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                         verticalArrangement = Arrangement.Center
                     ) {
                         Text("JARVIS KZ", color = Color(0xFFFFC45A), fontSize = 30.sp, fontWeight = FontWeight.Black)
-                        Text("CAR VOICE ASSISTANT", color = Color(0xFFFF3B35), fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                        Text("АВТОМОБИЛЬНЫЙ ПОМОЩНИК", color = Color(0xFFFF3B35), fontSize = 15.sp, fontWeight = FontWeight.Bold)
                         Text("ГОЛОСОВОЙ АССИСТЕНТ", color = Color.White, fontSize = 18.sp)
                         Spacer(Modifier.height(8.dp))
-                        Text("Голосовое управление смартфоном", color = Color(0xFF9DB5CC))
+                        Text("Голосовое управление магнитолой и телефоном", color = Color(0xFF9DB5CC))
                         Spacer(Modifier.height(26.dp))
                         Card(
                             modifier = Modifier.fillMaxWidth(),
