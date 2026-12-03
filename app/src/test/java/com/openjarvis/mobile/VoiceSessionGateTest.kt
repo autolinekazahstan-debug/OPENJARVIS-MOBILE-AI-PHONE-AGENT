@@ -57,6 +57,25 @@ class VoiceSessionGateTest {
     }
 
     @Test
+    fun unknownSpeechIsSilentlyIgnoredAndDoesNotBecomeCommandCandidate() {
+        val gate = VoiceSessionGate()
+        gate.onRecognizedText("Привет, Джарвис", 0L)
+        assertEquals(VoiceSessionGate.Event.Ignore, gate.onRecognizedText("Сегодня хорошая погода", 1_000L))
+        assertEquals(VoiceSessionGate.State.WAITING_FOR_WAKE_WORD, gate.state)
+    }
+
+    @Test
+    fun supportedCommandIsPassedOnlyAfterWakePhrase() {
+        val gate = VoiceSessionGate()
+        assertEquals(VoiceSessionGate.Event.Ignore, gate.onRecognizedText("Включить радио", 0L))
+        gate.onRecognizedText("Привет, Джарвис", 1_000L)
+        assertEquals(
+            VoiceSessionGate.Event.CommandCandidate("включить радио"),
+            gate.onRecognizedText("Включить радио", 2_000L)
+        )
+    }
+
+    @Test
     fun wakePhraseIsRequiredAgainAfterReset() {
         val gate = VoiceSessionGate()
         gate.onRecognizedText("Привет, Джарвис", 0L)
