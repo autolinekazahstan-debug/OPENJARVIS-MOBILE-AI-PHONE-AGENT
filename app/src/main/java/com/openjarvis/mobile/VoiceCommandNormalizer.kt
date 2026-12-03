@@ -3,7 +3,7 @@ package com.openjarvis.mobile
 import java.text.Normalizer
 import java.util.Locale
 
-/** Pure Kotlin normalization for the 31 user-approved Russian voice commands. */
+/** Pure Kotlin normalization for the approved Russian and Kazakh voice command phrases. */
 object VoiceCommandNormalizer {
     private val aliases: Map<String, String> = buildMap {
         fun command(canonical: String, vararg variants: String) {
@@ -54,8 +54,9 @@ object VoiceCommandNormalizer {
         val phrase = canonicalize(input)
         return phrase in setOf(
             "пока джарвис", "до свидания джарвис",
-            "джарвис отдохни", "отдохни джарвис",
-            "джарвис отдыхай", "отдыхай джарвис",
+            "джарвис отдохни", "отдохни джарвис", "отдохни",
+            "джарвис отдыхай", "отдыхай джарвис", "отдыхай",
+            "привет джарвис отдохни", "эй джарвис отдохни",
             "сау бол джарвис", "сау болыңыз джарвис"
         )
     }
