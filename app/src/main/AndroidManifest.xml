@@ -23,6 +23,19 @@
         <package android:name="com.google.android.car.radio" />
         <package android:name="com.syu.radio" />
         <package android:name="com.ts.MainUI" />
+        <package android:name="com.droidlogic.tvinput" />
+        <package android:name="com.google.android.tv" />
+        <package android:name="com.android.tv" />
+        <package android:name="com.mitv.tv" />
+        <package android:name="com.tcl.tv" />
+        <package android:name="com.samsung.tvplus" />
+        <package android:name="ru.ivi.client" />
+        <package android:name="ru.kinopoisk" />
+        <package android:name="ru.okko" />
+        <package android:name="com.megogo.application" />
+        <package android:name="com.kion.android" />
+        <package android:name="com.wink" />
+        <package android:name="com.netflix.mediaclient" />
     </queries>
 
     <application
