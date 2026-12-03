@@ -288,10 +288,31 @@ class OfflineModelInstaller(context: Context) {
     }
 
     private fun verifyCurrentDenisVoice(directory: File) {
-        // Pin the post-November-2026 CC0 retrained Denis model, not the older
-        // Lessac-derived weights that used the same filename.
+        // The Sherpa archive contains an older Denis ONNX file. Replace it with
+        // the exact CC0 retrained voice from this pinned Piper revision so that
+        // model weights and license card always come from the same source.
         val revision = "cf910fb59f1d79ab3b625a63993a108751c6c25d"
         val base = "https://huggingface.co/rhasspy/piper-voices/resolve/$revision/ru/ru_RU/denis/medium"
+        val voiceFile = File(directory, "ru_RU-denis-medium.onnx")
+        val downloadedVoice = File(directory, "ru_RU-denis-medium.onnx.download")
+        downloadedVoice.delete()
+        download(
+            "$base/ru_RU-denis-medium.onnx",
+            downloadedVoice,
+            12L * 1024L * 1024L,
+            100L * 1024L * 1024L,
+            70L * 1024L * 1024L
+        ) { _, _ -> }
+        require(downloadedVoice.length() == 63_221_984L) {
+            "Загружена не та версия русской модели голоса Denis"
+        }
+        require(md5(downloadedVoice) == "0fdddcfaf23c01e9804bab8004e7d725") {
+            "Контрольная сумма русской модели голоса Denis не совпадает с закреплённой версией"
+        }
+        require(voiceFile.delete() && downloadedVoice.renameTo(voiceFile)) {
+            "Не удалось заменить устаревшую русскую модель голоса Denis"
+        }
+
         downloadSmallFile("$base/MODEL_CARD", File(directory, "MODEL_CARD"), maxBytes = 4096L)
         val cardFile = File(directory, "MODEL_CARD")
         require(cardFile.length() == 418L && md5(cardFile) == "73e83feade9efaf4a342c62c0d84cae0") {
@@ -300,12 +321,6 @@ class OfflineModelInstaller(context: Context) {
         val card = cardFile.readText(Charsets.UTF_8)
         require(card.contains("rdh base model", ignoreCase = true) && card.contains("CC0")) {
             "У модели голоса не подтверждено происхождение CC0"
-        }
-        require(File(directory, "ru_RU-denis-medium.onnx").length() == 63_221_984L) {
-            "Размер русской модели голоса не совпадает с опубликованной версией"
-        }
-        require(md5(File(directory, "ru_RU-denis-medium.onnx")) == "0fdddcfaf23c01e9804bab8004e7d725") {
-            "Контрольная сумма русской модели голоса не совпадает с опубликованной версией CC0"
         }
     }
 

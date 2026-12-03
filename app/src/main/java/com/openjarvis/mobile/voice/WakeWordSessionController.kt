@@ -1,0 +1,95 @@
+package com.openjarvis.mobile.voice
+
+/**
+ * Wake-word session state machine.
+ * A wake phrase opens a hands-free command session. Every recognized command
+ * refreshes the inactivity deadline; only 3 minutes without speech returns to standby.
+ * Time values must use a monotonic clock (SystemClock.elapsedRealtime()).
+ */
+class WakeWordSessionController(
+    private val wakeWord: String = "джарвис",
+    private val commandWindowMs: Long = 180_000L
+) {
+    enum class State { IDLE, WAITING_FOR_COMMAND }
+    enum class EventType {
+        WAKE_WORD_DETECTED,
+        COMMAND_READY,
+        COMMAND_WINDOW_EXPIRED,
+        IGNORED,
+        WAITING
+    }
+    data class Event(val type: EventType, val command: String? = null)
+
+    var state: State = State.IDLE
+        private set
+    private var inactivityDeadlineMs: Long = 0L
+
+    private val greetingWords = setOf(
+        "привет", "здравствуй", "здравствуйте", "эй", "хей", "сәлем", "сәлеметсіз", "қайырлы",
+        "hello", "hi", "доброе", "утро", "добрый", "день", "вечер"
+    )
+
+    init {
+        require(wakeWord.isNotBlank()) { "Wake word must not be blank" }
+        require(commandWindowMs > 0L) { "Inactivity window must be positive" }
+    }
+
+    fun onUtterance(phrase: String, nowMs: Long): Event {
+        if (expireIfNeeded(nowMs)) {
+            // The phrase that arrives after expiry is not treated as a command.
+            // It can only start a fresh session if it contains the wake word.
+            return detectWakeWord(phrase, nowMs)
+        }
+        val normalized = normalize(phrase)
+        if (normalized.isEmpty()) return Event(EventType.WAITING)
+
+        if (state == State.WAITING_FOR_COMMAND) {
+            inactivityDeadlineMs = nowMs + commandWindowMs
+            return Event(EventType.COMMAND_READY, normalized)
+        }
+        return detectWakeWord(normalized, nowMs)
+    }
+
+    private fun detectWakeWord(phrase: String, nowMs: Long): Event {
+        val normalized = normalize(phrase)
+        if (normalized.isEmpty()) return Event(EventType.IGNORED)
+        val words = normalized.split(" ")
+        val wakeWords = setOf(normalize(wakeWord), "джарвис", "jarvis")
+        val wakeIndex = words.indexOfFirst { it in wakeWords }
+        if (wakeIndex < 0) return Event(EventType.IGNORED)
+        if (words.take(wakeIndex).any { it !in greetingWords }) return Event(EventType.IGNORED)
+
+        val command = words.drop(wakeIndex + 1).joinToString(" ").trim()
+        state = State.WAITING_FOR_COMMAND
+        inactivityDeadlineMs = nowMs + commandWindowMs
+        return if (command.isNotEmpty()) {
+            Event(EventType.COMMAND_READY, command)
+        } else {
+            Event(EventType.WAKE_WORD_DETECTED)
+        }
+    }
+
+    fun tick(nowMs: Long): Event =
+        if (expireIfNeeded(nowMs)) Event(EventType.COMMAND_WINDOW_EXPIRED)
+        else Event(if (state == State.WAITING_FOR_COMMAND) EventType.WAITING else EventType.IGNORED)
+
+    fun reset() {
+        state = State.IDLE
+        inactivityDeadlineMs = 0L
+    }
+
+    private fun expireIfNeeded(nowMs: Long): Boolean {
+        if (state == State.WAITING_FOR_COMMAND && nowMs >= inactivityDeadlineMs) {
+            reset()
+            return true
+        }
+        return false
+    }
+
+    private fun normalize(value: String): String =
+        value.lowercase()
+            .replace('ё', 'е')
+            .replace(Regex("[^\\p{L}\\p{N}\\s]"), " ")
+            .trim()
+            .replace(Regex("\\s+"), " ")
+}

@@ -27,13 +27,51 @@ import android.media.AudioTrack
  * The model is installed separately in the app's private files directory.
  */
 class SherpaOfflineAsr(context: Context) {
+    private val appContext = context.applicationContext
+
     companion object {
         const val SAMPLE_RATE = 16000
         private const val MODEL_FOLDER = "models/asr/sherpa-onnx-small-zipformer-ru-2024-09-18"
     }
 
-    private val modelDir = java.io.File(context.filesDir, MODEL_FOLDER)
+    private val modelDir = java.io.File(appContext.filesDir, MODEL_FOLDER)
     @Volatile private var recognizer: OfflineRecognizer? = null
+
+    /** Copies the Russian ASR model shipped inside the APK to private storage. */
+    @Synchronized
+    fun installBundledModel(): Boolean {
+        if (isReady()) return true
+        val assetRoot = "models/asr/sherpa-onnx-small-zipformer-ru-2024-09-18"
+        val names = listOf("encoder.int8.onnx", "decoder.onnx", "joiner.int8.onnx", "tokens.txt", "silero_vad.onnx")
+        val tempDir = java.io.File(modelDir.parentFile, modelDir.name + ".bundled-install")
+        val backupDir = java.io.File(modelDir.parentFile, modelDir.name + ".previous")
+        tempDir.deleteRecursively()
+        check(tempDir.mkdirs() || tempDir.isDirectory) { "Не удалось подготовить встроенную модель" }
+        try {
+            for (name in names) {
+                appContext.assets.open("$assetRoot/$name").use { input ->
+                    java.io.File(tempDir, name).outputStream().use { output -> input.copyTo(output) }
+                }
+            }
+            check(java.io.File(tempDir, "encoder.int8.onnx").length() > 10L * 1024L * 1024L)
+            check(java.io.File(tempDir, "decoder.onnx").length() > 500L * 1024L)
+            check(java.io.File(tempDir, "joiner.int8.onnx").length() > 100L * 1024L)
+            check(java.io.File(tempDir, "tokens.txt").length() > 1000L)
+            check(java.io.File(tempDir, "silero_vad.onnx").length() in 100_000L..10_000_000L)
+            modelDir.parentFile?.mkdirs()
+            backupDir.deleteRecursively()
+            if (modelDir.exists()) check(modelDir.renameTo(backupDir)) { "Не удалось сохранить предыдущую модель" }
+            if (!tempDir.renameTo(modelDir)) {
+                if (backupDir.exists()) backupDir.renameTo(modelDir)
+                error("Не удалось установить встроенную русскую модель")
+            }
+            backupDir.deleteRecursively()
+            return isReady()
+        } catch (error: Throwable) {
+            tempDir.deleteRecursively()
+            throw error
+        }
+    }
 
     fun isReady(): Boolean =
         java.io.File(modelDir, "encoder.int8.onnx").isFile &&

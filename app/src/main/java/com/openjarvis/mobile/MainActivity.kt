@@ -42,6 +42,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.util.Locale
@@ -54,6 +55,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private var modelInstallBusy by mutableStateOf(false)
     private var modelInstallStatus by mutableStateOf("Офлайн-модели ещё не загружены")
     private var showCommandList by mutableStateOf(false)
+    private var assistantLanguage by mutableStateOf("ru")
     private val mainHandler = Handler(Looper.getMainLooper())
     private var ttsReady = false
     private val offlineAsr by lazy { SherpaOfflineAsr(applicationContext) }
@@ -61,14 +63,21 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
     private val micPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-            if (granted) startOfflineCapture()
+            if (granted) startWakeWordService()
             else respond("Для голосовых команд нужно разрешить доступ к микрофону.")
+        }
+
+    private val notificationPermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            if (!granted) statusText = "Уведомления отключены. Android может скрыть постоянный индикатор фонового микрофона."
+            launchVoiceService(notificationDenied = !granted)
         }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         tts = TextToSpeech(this, this)
-        modelInstallStatus = offlineModelsStatus()
+        assistantLanguage = getSharedPreferences("car_jarvis_settings", MODE_PRIVATE).getString("assistant_language", "ru") ?: "ru"
+        modelInstallStatus = "Подготовка встроенной русской модели распознавания..."
         setContent {
             MaterialTheme(colorScheme = darkColorScheme(
                 primary = Color(0xFF58C7FA),
@@ -82,8 +91,9 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center
                     ) {
-                        Text("CAR JARVIS VOICE", color = Color(0xFF75D7FF), fontSize = 14.sp)
-                        Text("МОБИЛЬНЫЙ АССИСТЕНТ", color = Color.White, fontSize = 25.sp)
+                        Text("JARVIS KZ", color = Color(0xFFFFC45A), fontSize = 30.sp, fontWeight = FontWeight.Black)
+                        Text("CAR VOICE ASSISTANT", color = Color(0xFFFF3B35), fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                        Text("ГОЛОСОВОЙ АССИСТЕНТ", color = Color.White, fontSize = 18.sp)
                         Spacer(Modifier.height(8.dp))
                         Text("Голосовое управление смартфоном", color = Color(0xFF9DB5CC))
                         Spacer(Modifier.height(26.dp))
@@ -102,17 +112,39 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                                 Text(heardText, color = Color.White, fontSize = 16.sp)
                             }
                         }
+                        Spacer(Modifier.height(18.dp))
+                        Text("ЯЗЫК АССИСТЕНТА / КӨМЕКШІ ТІЛІ", color = Color(0xFF75D7FF), fontSize = 12.sp)
+                        androidx.compose.foundation.layout.Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Button(onClick = {
+                                assistantLanguage = "ru"
+                                getSharedPreferences("car_jarvis_settings", MODE_PRIVATE).edit().putString("assistant_language", "ru").apply()
+                                statusText = "Язык ответов: русский"
+                            }, modifier = Modifier.weight(1f)) { Text(if (assistantLanguage == "ru") "✓ РУССКИЙ" else "РУССКИЙ") }
+                            Button(onClick = {
+                                assistantLanguage = "kk"
+                                getSharedPreferences("car_jarvis_settings", MODE_PRIVATE).edit().putString("assistant_language", "kk").apply()
+                                statusText = "Жауап тілі: қазақша"
+                            }, modifier = Modifier.weight(1f)) { Text(if (assistantLanguage == "kk") "✓ ҚАЗАҚША" else "ҚАЗАҚША") }
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            if (assistantLanguage == "kk") "Қазақша жауап үшін құрылғыда қазақша TTS дауысы керек. Ескерту: қазіргі офлайн ASR моделі тек орыс тілін таниды; қазақша сөйлеуді тану моделі әлі қосылмаған." else "Выбери язык голосовых ответов. Встроенное офлайн-распознавание сейчас работает на русском языке.",
+                            color = Color(0xFF9DB5CC), fontSize = 12.sp
+                        )
                         Spacer(Modifier.height(22.dp))
                         Text("ГОЛОСОВОЕ УПРАВЛЕНИЕ БЕЗ КЛЮЧЕЙ", color = Color(0xFF75D7FF), fontSize = 12.sp)
                         Text(
-                            "35 голосовых команд выполняются локально. После загрузки русской модели распознавание не требует интернета. Свободный чат с большой языковой моделью не включён и не нужен для этих команд.",
+                            "Русское офлайн-распознавание уже встроено в APK. Интернет и ручная загрузка модели не нужны; выполнение отдельных действий зависит от Android, разрешений и возможностей магнитолы.",
                             color = Color(0xFF9DB5CC),
                             fontSize = 13.sp
                         )
                         OutlinedButton(
                             onClick = { showCommandList = !showCommandList },
                             modifier = Modifier.fillMaxWidth()
-                        ) { Text(if (showCommandList) "СКРЫТЬ СПИСОК КОМАНД" else "ПОКАЗАТЬ 35 КОМАНД") }
+                        ) { Text(if (showCommandList) "СКРЫТЬ СПИСОК КОМАНД" else "ПОКАЗАТЬ ВСЕ 37 КОМАНД") }
                         if (showCommandList) {
                             Text(
                                 listOf(
@@ -126,7 +158,8 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                                     "Выключить камеру", "Принять", "Отменить", "Включить звук",
                                     "Выключить звук", "Увеличить яркость", "Уменьшить яркость",
                                     "Максимальная яркость", "Минимальная яркость", "Давление в шинах",
-                                    "Открыть телевизор", "Закрыть телевизор", "Открыть фильмы", "Закрыть фильмы"
+                                    "Включить музыку", "Выключить музыку", "Включить телевидение / OttPlayer",
+                                    "Включить кино (Zona / Лифт)", "Следующий канал (OttPlayer)", "Предыдущий канал (OttPlayer)"
                                 ).mapIndexed { index, item -> "${index + 1}. $item" }.joinToString("\n"),
                                 color = Color.White,
                                 fontSize = 13.sp,
@@ -134,36 +167,25 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                             )
                         }
                         Spacer(Modifier.height(14.dp))
-                        OutlinedTextField(
-                            value = typedCommand,
-                            onValueChange = { typedCommand = it },
-                            modifier = Modifier.fillMaxWidth(),
-                            label = { Text("Напиши команду") },
-                            singleLine = true
+                        Text(
+                            "После запуска можно выйти из CAR JARVIS VOICE и открыть карты, YouTube, OttPlayer или музыку. Служба продолжит ожидать фразу «Привет, Джарвис» в фоне. После пробуждения окно появится поверх текущего приложения; повторять имя перед каждой командой не нужно.",
+                            color = Color(0xFFB8CDE0),
+                            fontSize = 14.sp,
+                            modifier = Modifier.fillMaxWidth()
                         )
-                        Spacer(Modifier.height(8.dp))
-                        Button(
+                        Spacer(Modifier.height(12.dp))
+                        Button(onClick = { startVoiceInput() }, modifier = Modifier.fillMaxWidth()) {
+                            Text("ВКЛЮЧИТЬ ФОНОВОГО ДЖАРВИСА")
+                        }
+                        OutlinedButton(
                             onClick = {
-                                val command = typedCommand.trim()
-                                if (command.isNotEmpty()) {
-                                    heardText = command
-                                    typedCommand = ""
-                                    handleCommand(command)
-                                }
+                                stopService(Intent(this@MainActivity, VoiceListeningService::class.java))
+                                statusText = "Голосовое ожидание остановлено"
                             },
                             modifier = Modifier.fillMaxWidth()
-                        ) { Text("ВЫПОЛНИТЬ КОМАНДУ") }
-                        Spacer(Modifier.height(8.dp))
-                        Button(onClick = { startVoiceInput() }, modifier = Modifier.fillMaxWidth()) {
-                            Text("🎙  ГОВОРИТЬ С JARVIS")
-                        }
+                        ) { Text("ОСТАНОВИТЬ ПРОСЛУШИВАНИЕ") }
                         Spacer(Modifier.height(10.dp))
                         Text(modelInstallStatus, color = Color(0xFF9DB5CC), fontSize = 12.sp)
-                        OutlinedButton(
-                            onClick = { installOfflineModel(OfflineModelPackage.RUSSIAN_ASR) },
-                            enabled = !modelInstallBusy,
-                            modifier = Modifier.fillMaxWidth()
-                        ) { Text("ЗАГРУЗИТЬ ОФЛАЙН-РАСПОЗНАВАНИЕ") }
                         OutlinedButton(
                             onClick = { installOfflineModel(OfflineModelPackage.RUSSIAN_TTS) },
                             enabled = !modelInstallBusy,
@@ -181,14 +203,22 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                         }
                         Spacer(Modifier.height(14.dp))
                         Text(
-                            "Пока доступны базовые команды. Для кнопок «Назад» и «Домой» включи службу специальных возможностей.",
+                            "Для команд «Главный экран», «Принять», «Отменить» и блокировки экрана включи службу специальных возможностей. На Android 14+ микрофонную службу нужно запускать кнопкой из открытого приложения. На некоторых магнитолах отключи оптимизацию батареи.",
                             color = Color(0xFF7892AA),
                             fontSize = 12.sp
                         )
+                        OutlinedButton(
+                            onClick = {
+                                runCatching { startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
+                                    .onFailure { statusText = "Открой настройки батареи и разреши фоновую работу Jarvis" }
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("НАСТРОЙКИ РАБОТЫ В ФОНЕ") }
                     }
                 }
             }
         }
+        prepareBundledAsr()
     }
 
     override fun onInit(status: Int) {
@@ -202,9 +232,27 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     }
 
     private fun offlineModelsStatus(): String {
-        val asr = if (offlineAsr.isReady()) "распознавание готово" else "распознавание не загружено"
-        val tts = if (offlineTts.isReady()) "голос готов" else "голос не загружен"
+        val asr = if (offlineAsr.isReady()) "русское распознавание встроено и готово" else "встроенная русская модель ещё готовится"
+        val tts = if (offlineTts.isReady()) "голос Piper готов" else "ответ системным голосом Android"
         return "$asr • $tts"
+    }
+
+    private fun prepareBundledAsr() {
+        if (offlineAsr.isReady()) {
+            modelInstallStatus = offlineModelsStatus()
+            return
+        }
+        modelInstallBusy = true
+        Thread {
+            val result = runCatching { offlineAsr.installBundledModel() }
+            mainHandler.post {
+                modelInstallBusy = false
+                modelInstallStatus = result.fold(
+                    onSuccess = { if (it) offlineModelsStatus() else "Не удалось подготовить встроенную русскую модель" },
+                    onFailure = { "Ошибка подготовки встроенной модели: ${it.message ?: "неизвестная ошибка"}" }
+                )
+            }
+        }.start()
     }
 
     private fun installOfflineModel(model: OfflineModelPackage) {
@@ -244,7 +292,42 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             micPermissionLauncher.launch(android.Manifest.permission.RECORD_AUDIO)
             return
         }
-        startOfflineCapture()
+        startWakeWordService()
+    }
+
+    private fun startWakeWordService() {
+        if (android.os.Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(this)) {
+            statusText = "Разреши CAR JARVIS VOICE показывать небольшое окно поверх приложений"
+            runCatching {
+                startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+            }.onFailure { respond("Не удалось открыть разрешение плавающего окна") }
+            return
+        }
+        if (!offlineAsr.isReady()) {
+            respond("Встроенная русская модель ещё подготавливается. Подожди немного и нажми запуск ещё раз.")
+            return
+        }
+        if (android.os.Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            notificationPermissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+            return
+        }
+        launchVoiceService()
+    }
+
+    private fun launchVoiceService(notificationDenied: Boolean = false) {
+        val intent = Intent(this, VoiceListeningService::class.java).setAction(VoiceListeningService.ACTION_START)
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= 26) startForegroundService(intent) else startService(intent)
+            statusText = if (notificationDenied) {
+                "Фоновое ожидание запущено, но уведомления запрещены Android."
+            } else {
+                "Фоновое ожидание запущено. Можно выйти из приложения."
+            }
+        } catch (error: Exception) {
+            respond("Не удалось запустить голосовую службу: ${error.message ?: "ошибка Android"}")
+        }
     }
 
     private fun startOfflineCapture() {
@@ -285,11 +368,17 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             VoiceCommandAction.PHONE_OFF -> respond("Android не разрешает обычному приложению выключать питание телефона. Если ты имел в виду выключить экран, скажи «Выключить экран».")
             VoiceCommandAction.NAVIGATOR_OFF -> performNavigation(GLOBAL_HOME)
             VoiceCommandAction.YOUTUBE_ON -> launchApp("com.google.android.youtube", "YouTube")
+            VoiceCommandAction.TV_ON -> launchInstalledAppByLabel(listOf("ottplayer"), "OttPlayer")
+            VoiceCommandAction.MOVIES_ON -> launchInstalledAppByLabel(listOf("zona", "lift"), "приложение для фильмов")
             VoiceCommandAction.YOUTUBE_OFF -> performNavigation(GLOBAL_HOME)
             VoiceCommandAction.HOME -> performNavigation(GLOBAL_HOME)
             VoiceCommandAction.SPLIT_SCREEN -> toggleSplitScreen()
+            VoiceCommandAction.MUSIC_ON -> sendMediaKey(KeyEvent.KEYCODE_MEDIA_PLAY, "Включаю музыку в активном медиаплеере. Если плеер не запущен, сначала открой его.")
+            VoiceCommandAction.MUSIC_OFF -> sendMediaKey(KeyEvent.KEYCODE_MEDIA_PAUSE, "Команда остановки музыки отправлена активному медиаплееру.")
             VoiceCommandAction.PREVIOUS_TRACK -> sendMediaKey(KeyEvent.KEYCODE_MEDIA_PREVIOUS, "Команда перехода к предыдущей песне отправлена. Фактическое переключение зависит от активного медиаплеера.")
             VoiceCommandAction.NEXT_TRACK -> sendMediaKey(KeyEvent.KEYCODE_MEDIA_NEXT, "Команда перехода к следующей песне отправлена. Фактическое переключение зависит от активного медиаплеера.")
+            VoiceCommandAction.NEXT_CHANNEL -> sendMediaKey(KeyEvent.KEYCODE_CHANNEL_UP, "Команда следующего канала отправлена OttPlayer. Переключение зависит от поддержки этой клавиши приложением.")
+            VoiceCommandAction.PREVIOUS_CHANNEL -> sendMediaKey(KeyEvent.KEYCODE_CHANNEL_DOWN, "Команда предыдущего канала отправлена OttPlayer. Переключение зависит от поддержки этой клавиши приложением.")
             VoiceCommandAction.VOLUME_UP -> adjustVolume(AudioManager.ADJUST_RAISE)
             VoiceCommandAction.VOLUME_DOWN -> adjustVolume(AudioManager.ADJUST_LOWER)
             VoiceCommandAction.PLAY -> sendMediaKey(KeyEvent.KEYCODE_MEDIA_PLAY, "Команда воспроизведения отправлена; проверь, что активный плеер её принял.")
@@ -307,15 +396,12 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             VoiceCommandAction.BRIGHTNESS_MAX -> setBrightness(255)
             VoiceCommandAction.BRIGHTNESS_MIN -> setBrightness(10)
             VoiceCommandAction.TIRE_PRESSURE -> respond("Данные о давлении в шинах пока не подключены. Нужен совместимый TPMS или OBD-адаптер.")
-            VoiceCommandAction.TV_OPEN -> openTvApplication()
-            VoiceCommandAction.TV_CLOSE -> performNavigation(GLOBAL_HOME)
-            VoiceCommandAction.MOVIES_OPEN -> openMoviesApplication()
-            VoiceCommandAction.MOVIES_CLOSE -> performNavigation(GLOBAL_HOME)
             null -> handleAdditionalCommand(command, text)
+            else -> respond("Эта команда пока не поддерживается в текущем режиме.")
         }
     }
 
-    /** Additional convenience intents; the fixed 31 commands above never depend on these fallbacks. */
+    /** Additional convenience intents; the fixed 33 commands above never depend on these fallbacks. */
     private fun handleAdditionalCommand(command: String, text: String) {
         when {
             "настройк" in text -> openSystemSettings()
@@ -331,11 +417,11 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             "wi-fi" in text || "вай фай" in text || "вайфай" in text || "блютуз" in text || "bluetooth" in text ->
                 openConnectivityPanel()
             text in listOf("список команд", "покажи список команд", "какие команды ты знаешь") ->
-                respond("Доступны 31 команды. Открой кнопку «Показать 31 команду» на главном экране Jarvis.")
+                respond("Доступны 37 команд. Открой кнопку «Показать 37 команд» на главном экране Jarvis.")
             else -> {
                 val app = findApp(text)
                 if (app != null) launchApp(app.first, app.second)
-                else respond("Эту свободную фразу я пока не поддерживаю. Я работаю без облака и распознаю 31 утверждённую команду. Скажи «Покажи список команд».")
+                else respond("Эту свободную фразу я пока не поддерживаю. Я работаю без облака и распознаю 37 утверждённых команд. Скажи «Покажи список команд».")
             }
         }
     }
@@ -521,48 +607,6 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         return match.second to match.third
     }
 
-    private fun openTvApplication() {
-        val candidates = listOf(
-            "com.droidlogic.tvinput", "com.google.android.tv", "com.android.tv",
-            "com.mitv.tv", "com.tcl.tv", "com.samsung.tvplus"
-        )
-        val target = candidates.firstNotNullOfOrNull { packageName ->
-            packageManager.getLaunchIntentForPackage(packageName)?.let { packageName to it }
-        }
-        if (target == null) {
-            respond("Приложение телевизора не найдено. Нужен пакет ТВ-приложения, установленного на этой магнитоле.")
-            return
-        }
-        runCatching { startActivity(target.second) }
-            .onSuccess { respond("Открываю телевизор") }
-            .onFailure { respond("Не удалось открыть телевизор") }
-    }
-
-    private fun openMoviesApplication() {
-        val candidates = listOf(
-            "ru.ivi.client", "ru.kinopoisk", "ru.okko", "com.megogo.application",
-            "com.kion.android", "com.wink", "com.netflix.mediaclient",
-            "com.google.android.youtube"
-        )
-        val target = candidates.firstNotNullOfOrNull { packageName ->
-            packageManager.getLaunchIntentForPackage(packageName)?.let { packageName to it }
-        }
-        if (target == null) {
-            val videoIntent = Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_VIDEO)
-            if (videoIntent.resolveActivity(packageManager) != null) {
-                runCatching { startActivity(videoIntent) }
-                    .onSuccess { respond("Открываю видеоприложение") }
-                    .onFailure { respond("Не удалось открыть приложение с фильмами") }
-            } else {
-                respond("Не найдено приложение для фильмов. Установи видеосервис или плеер.")
-            }
-            return
-        }
-        runCatching { startActivity(target.second) }
-            .onSuccess { respond("Открываю приложение для фильмов") }
-            .onFailure { respond("Не удалось открыть приложение для фильмов") }
-    }
-
     private fun launchApp(packageName: String, label: String) {
         val launchIntent = packageManager.getLaunchIntentForPackage(packageName)
         if (launchIntent == null) {
@@ -572,6 +616,29 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         runCatching { startActivity(launchIntent) }
             .onSuccess { respond("Открываю $label") }
             .onFailure { respond("Не удалось открыть $label") }
+    }
+
+    private fun launchInstalledAppByLabel(labelMatches: List<String>, displayName: String) {
+        val launcherIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val installed = packageManager.queryIntentActivities(launcherIntent, 0)
+        val target = labelMatches.firstNotNullOfOrNull { wanted ->
+            installed.firstOrNull { info ->
+                val label = packageManager.getApplicationLabel(info.activityInfo.applicationInfo)
+                    .toString().lowercase(java.util.Locale.ROOT)
+                    .replace(Regex("[^\\p{L}\\p{N}]"), "")
+                label == wanted.lowercase(java.util.Locale.ROOT)
+                    .replace(Regex("[^\\p{L}\\p{N}]"), "")
+            }
+        }
+        if (target == null) {
+            respond("$displayName не найдено. Установи приложение и повтори команду")
+            return
+        }
+        val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+            .setClassName(target.activityInfo.packageName, target.activityInfo.name)
+        runCatching { startActivity(intent) }
+            .onSuccess { respond("Открываю $displayName") }
+            .onFailure { respond("Android не разрешил открыть $displayName") }
     }
 
     private fun performNavigation(action: Int) {

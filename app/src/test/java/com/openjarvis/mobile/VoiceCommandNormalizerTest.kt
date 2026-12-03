@@ -5,20 +5,39 @@ import org.junit.Test
 
 class VoiceCommandNormalizerTest {
     @Test
+    fun goodbyePhraseIsRecognizedOnlyAsAStandalonePhrase() {
+        assertEquals(true, VoiceCommandNormalizer.isGoodbye("Пока, Джарвис!"))
+        assertEquals(true, VoiceCommandNormalizer.isGoodbye("До свидания, Джарвис"))
+        assertEquals(true, VoiceCommandNormalizer.isGoodbye("Сау бол, Джарвис"))
+        assertEquals(false, VoiceCommandNormalizer.isGoodbye("Пока не выключай музыку"))
+        assertEquals(false, VoiceCommandNormalizer.isGoodbye("Пока"))
+    }
+
+    @Test
+    fun tvAndMovieNaturalPhrasesResolveToTheirApps() {
+        listOf("Включи ТВ", "Включи канал", "Включи каналы", "Открой OTTPlayer").forEach {
+            assertEquals(VoiceCommandAction.TV_ON, VoiceCommandRouter.resolve(VoiceCommandNormalizer.normalize(it)))
+        }
+        listOf("Включи кино", "Включи фильм", "Включи фильмы", "Открой Zona", "Запусти Lift").forEach {
+            assertEquals("Movie phrase failed: $it -> ${VoiceCommandNormalizer.normalize(it)}", VoiceCommandAction.MOVIES_ON, VoiceCommandRouter.resolve(VoiceCommandNormalizer.normalize(it)))
+        }
+    }
+
+    @Test
     fun allApprovedCommandsAreRecognized() {
         val commands = listOf(
-            "Включить радио", "Включить Bluetooth музыку", "Включить телефон",
+            "Включить радио", "Включить ТВ", "Включить кино", "Включить Bluetooth музыку", "Включить телефон",
             "Включить навигатор", "Выключить радио", "Выключить Bluetooth музыку",
             "Выключить телефон", "Выключить навигатор", "Включить YouTube",
             "Выключить YouTube", "Главный экран", "Разделение экрана",
-            "Предыдущая песня", "Следующая песня", "Увеличить громкость",
+            "Предыдущая песня", "Следующая песня", "Следующий канал", "Предыдущий канал", "Увеличить громкость",
             "Уменьшить громкость", "Воспроизвести", "Остановить воспроизведение",
             "Выключить экран", "Включить экран", "Включить камеру",
             "Выключить камеру", "Принять", "Отменить", "Включить звук",
             "Выключить звук", "Увеличить яркость", "Уменьшить яркость",
             "Максимальная яркость", "Минимальная яркость", "Давление в шинах"
         )
-        assertEquals(31, commands.size)
+        assertEquals(35, commands.size)
         commands.forEach { command ->
             assertEquals(command.lowercase().replace('ё', 'е'), VoiceCommandNormalizer.normalize(command))
         }
@@ -34,19 +53,32 @@ class VoiceCommandNormalizerTest {
     }
 
     @Test
+    fun naturalMusicAndYoutubePhrasesResolveToApprovedActions() {
+        assertEquals(VoiceCommandAction.MUSIC_ON, VoiceCommandRouter.resolve(VoiceCommandNormalizer.normalize("Джарвис, включи музыку")))
+        assertEquals(VoiceCommandAction.YOUTUBE_ON, VoiceCommandRouter.resolve(VoiceCommandNormalizer.normalize("Включи ютуб")))
+    }
+
+    @Test
+    fun stripsWakeWordBeforeResolvingNaturalCommand() {
+        assertEquals("включить музыку", VoiceCommandNormalizer.normalize("Джарвис, включи музыку"))
+        assertEquals(VoiceCommandAction.MUSIC_ON, VoiceCommandRouter.resolve(VoiceCommandNormalizer.normalize("Джарвис, включи музыку")))
+    }
+
+    @Test
     fun preservesUnknownCommandTextWithoutInventingAnAction() {
         val normalized = VoiceCommandNormalizer.normalize(" Открой   калькулятор! ")
         assertEquals("открой калькулятор", normalized)
         assertEquals(null, VoiceCommandRouter.resolve(normalized))
     }
+
     @Test
     fun everyApprovedCommandHasExactlyOneAction() {
         val commands = listOf(
-            "Включить радио", "Включить Bluetooth музыку", "Включить телефон",
+            "Включить радио", "Включить ТВ", "Включить кино", "Включить Bluetooth музыку", "Включить телефон",
             "Включить навигатор", "Выключить радио", "Выключить Bluetooth музыку",
             "Выключить телефон", "Выключить навигатор", "Включить YouTube",
             "Выключить YouTube", "Главный экран", "Разделение экрана",
-            "Предыдущая песня", "Следующая песня", "Увеличить громкость",
+            "Предыдущая песня", "Следующая песня", "Следующий канал", "Предыдущий канал", "Увеличить громкость",
             "Уменьшить громкость", "Воспроизвести", "Остановить воспроизведение",
             "Выключить экран", "Включить экран", "Включить камеру",
             "Выключить камеру", "Принять", "Отменить", "Включить звук",
@@ -56,25 +88,9 @@ class VoiceCommandNormalizerTest {
         val actions = commands.map { command ->
             VoiceCommandRouter.resolve(VoiceCommandNormalizer.normalize(command))
         }
-        assertEquals(35, VoiceCommandRouter.supportedCommands().size)
-        assertEquals(31, actions.toSet().size)
-        assertEquals(31, actions.count { it != null })
-    }
-
-    @Test
-    fun newTvAndMovieCommandsAreRoutedAndNormalized() {
-        val cases = mapOf(
-            "Открой телевизор" to ("открыть телевизор" to VoiceCommandAction.TV_OPEN),
-            "Выключи телевизор" to ("закрыть телевизор" to VoiceCommandAction.TV_CLOSE),
-            "Запусти фильмы" to ("открыть фильмы" to VoiceCommandAction.MOVIES_OPEN),
-            "Закрой фильмы" to ("закрыть фильмы" to VoiceCommandAction.MOVIES_CLOSE)
-        )
-        assertEquals(35, VoiceCommandRouter.supportedCommands().size)
-        cases.forEach { (spoken, expected) ->
-            val normalized = VoiceCommandNormalizer.normalize(spoken)
-            assertEquals(expected.first, normalized)
-            assertEquals(expected.second, VoiceCommandRouter.resolve(normalized))
-        }
+        assertEquals(41, VoiceCommandRouter.supportedCommands().size)
+        assertEquals(35, actions.toSet().size)
+        assertEquals(35, actions.count { it != null })
     }
 
     @Test
@@ -92,5 +108,73 @@ class VoiceCommandNormalizerTest {
             VoiceCommandRouter.resolve(VoiceCommandNormalizer.normalize("Погаси экран"))
         )
     }
+}
 
+class AddedMusicVoiceCommandsTest {
+    @Test fun newMusicCommandsResolveToMediaActions() {
+        assertEquals(VoiceCommandAction.MUSIC_ON, VoiceCommandRouter.resolve(VoiceCommandNormalizer.normalize("Включить музыку")))
+        assertEquals(VoiceCommandAction.MUSIC_OFF, VoiceCommandRouter.resolve(VoiceCommandNormalizer.normalize("Выключить музыку")))
+        assertEquals(VoiceCommandAction.NEXT_TRACK, VoiceCommandRouter.resolve(VoiceCommandNormalizer.normalize("Следующая песня")))
+        assertEquals(VoiceCommandAction.PREVIOUS_TRACK, VoiceCommandRouter.resolve(VoiceCommandNormalizer.normalize("Предыдущая песня")))
+    }
+}
+
+class KazakhVoiceAliasesTest {
+    @Test
+    fun kazakhCommandPhrasesNormalizeToExistingRussianActionIds() {
+        val pairs = mapOf(
+            "теледидарды қос" to "включить тв",
+            "арналарды қос" to "включить тв",
+            "киноны қос" to "включить кино",
+            "фильмдерді қос" to "включить кино",
+            "радионы қос" to "включить радио",
+            "bluetooth музыкасын қос" to "включить bluetooth музыку",
+            "телефонды қос" to "включить телефон",
+            "навигаторды қос" to "включить навигатор",
+            "радионы өшір" to "выключить радио",
+            "bluetooth музыкасын өшір" to "выключить bluetooth музыку",
+            "телефонды өшір" to "выключить телефон",
+            "навигаторды өшір" to "выключить навигатор",
+            "ютубты қос" to "включить youtube",
+            "ютубты өшір" to "выключить youtube",
+            "басты экран" to "главный экран",
+            "экранды бөл" to "разделение экрана",
+            "алдыңғы ән" to "предыдущая песня",
+            "келесі ән" to "следующая песня",
+            "дыбысты көтер" to "увеличить громкость",
+            "дыбысты азайт" to "уменьшить громкость",
+            "ойнат" to "воспроизвести",
+            "ойнатуды тоқтат" to "остановить воспроизведение",
+            "экранды өшір" to "выключить экран",
+            "экранды қос" to "включить экран",
+            "камераны қос" to "включить камеру",
+            "камераны өшір" to "выключить камеру",
+            "қабылда" to "принять",
+            "болдырма" to "отменить",
+            "дыбысты қос" to "включить звук",
+            "дыбысты өшір" to "выключить звук",
+            "жарықтықты арттыр" to "увеличить яркость",
+            "жарықтықты азайт" to "уменьшить яркость",
+            "ең жоғары жарықтық" to "максимальная яркость",
+            "ең төмен жарықтық" to "минимальная яркость",
+            "шиналардағы қысым" to "давление в шинах"
+        )
+        assertEquals(35, pairs.size)
+        pairs.forEach { (kazakh, russianCanonical) ->
+            assertEquals(russianCanonical, VoiceCommandNormalizer.normalize(kazakh))
+            assertEquals(
+                VoiceCommandRouter.resolve(russianCanonical),
+                VoiceCommandRouter.resolve(VoiceCommandNormalizer.normalize(kazakh))
+            )
+        }
+    }
+}
+
+class OttPlayerChannelVoiceCommandsTest {
+    @Test fun channelCommandsRouteToDedicatedActions() {
+        assertEquals(VoiceCommandAction.NEXT_CHANNEL, VoiceCommandRouter.resolve(VoiceCommandNormalizer.normalize("Джарвис, следующий канал")))
+        assertEquals(VoiceCommandAction.PREVIOUS_CHANNEL, VoiceCommandRouter.resolve(VoiceCommandNormalizer.normalize("Джарвис, предыдущий канал")))
+        assertEquals(VoiceCommandAction.NEXT_CHANNEL, VoiceCommandRouter.resolve(VoiceCommandNormalizer.normalize("Переключи на следующий канал")))
+        assertEquals(VoiceCommandAction.PREVIOUS_CHANNEL, VoiceCommandRouter.resolve(VoiceCommandNormalizer.normalize("Предыдущий телеканал")))
+    }
 }
