@@ -49,6 +49,9 @@ class VoiceSessionGate(
                     reset()
                     Event.TimedOut
                 } else {
+                    // One utterance consumes the command window. The caller decides
+                    // whether it maps to a supported command; unknown speech stays silent.
+                    reset()
                     Event.CommandCandidate(normalized)
                 }
             }
