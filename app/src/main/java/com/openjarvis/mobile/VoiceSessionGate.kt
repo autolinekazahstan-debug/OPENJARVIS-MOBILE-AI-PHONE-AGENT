@@ -49,10 +49,14 @@ class VoiceSessionGate(
                     reset()
                     Event.TimedOut
                 } else {
-                    // One utterance consumes the command window. The caller decides
-                    // whether it maps to a supported command; unknown speech stays silent.
+                    // Consume the one-shot command window even for unrelated speech.
+                    // Only exact commands from the fixed allowlist may reach execution.
                     reset()
-                    Event.CommandCandidate(normalized)
+                    if (VoiceCommandRouter.resolve(normalized) != null) {
+                        Event.CommandCandidate(normalized)
+                    } else {
+                        Event.Ignore
+                    }
                 }
             }
         }
