@@ -73,6 +73,23 @@ class WakeWordSessionControllerTest {
     }
 
     @Test
+    fun unknownSpeechDuringActiveSessionIsIgnoredAndDoesNotExtendDeadline() {
+        val controller = WakeWordSessionController(commandWindowMs = 7_000L)
+        controller.onUtterance("Джарвис", 1_000L)
+        val unknown = controller.onUtterance("Сегодня хорошая погода", 6_000L) { false }
+        assertEquals(WakeWordSessionController.EventType.IGNORED, unknown.type)
+        assertEquals(WakeWordSessionController.EventType.COMMAND_WINDOW_EXPIRED, controller.tick(8_000L).type)
+    }
+
+    @Test
+    fun unknownTailAfterExplicitWakeOnlyOpensListeningSession() {
+        val controller = WakeWordSessionController()
+        val event = controller.onUtterance("Джарвис открой калькулятор", 1_000L) { false }
+        assertEquals(WakeWordSessionController.EventType.WAKE_WORD_DETECTED, event.type)
+        assertEquals(WakeWordSessionController.State.WAITING_FOR_COMMAND, controller.state)
+    }
+
+    @Test
     fun ordinaryPhraseDoesNotWakeAssistant() {
         val controller = WakeWordSessionController()
         val event = controller.onUtterance("Включи музыку", 500L)
