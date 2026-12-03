@@ -40,9 +40,10 @@ class VoiceCommandNormalizerTest {
             "Выключить экран", "Включить экран", "Включить камеру",
             "Выключить камеру", "Принять", "Отменить", "Включить звук",
             "Выключить звук", "Увеличить яркость", "Уменьшить яркость",
-            "Максимальная яркость", "Минимальная яркость", "Давление в шинах"
+            "Максимальная яркость", "Минимальная яркость", "Давление в шинах",
+            "Включить музыку", "Выключить музыку"
         )
-        assertEquals(35, commands.size)
+        assertEquals(37, commands.size)
         commands.forEach { command ->
             assertEquals(command.lowercase().replace('ё', 'е'), VoiceCommandNormalizer.normalize(command))
         }
@@ -94,8 +95,8 @@ class VoiceCommandNormalizerTest {
             VoiceCommandRouter.resolve(VoiceCommandNormalizer.normalize(command))
         }
         assertEquals(41, VoiceCommandRouter.supportedCommands().size)
-        assertEquals(35, actions.toSet().size)
-        assertEquals(35, actions.count { it != null })
+        assertEquals(37, actions.toSet().size)
+        assertEquals(37, actions.count { it != null })
     }
 
     @Test
