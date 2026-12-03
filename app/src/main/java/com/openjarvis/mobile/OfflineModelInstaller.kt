@@ -16,7 +16,8 @@ enum class OfflineModelPackage(
     val releaseTag: String,
     val downloadUrl: String,
     val relativeFolder: String,
-    val expectedArchiveBytes: Long
+    val expectedArchiveBytes: Long,
+    val expectedArchiveSha256: String? = null
 ) {
     RUSSIAN_ASR(
         "sherpa-onnx-small-zipformer-ru-2024-09-18.tar.bz2",
