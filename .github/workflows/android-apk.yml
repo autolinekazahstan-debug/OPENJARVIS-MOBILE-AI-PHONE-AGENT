@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - main
+      - feature/voice-movie-search
     paths:
       - ".github/workflows/android-apk.yml"
       - "app/src/main/**"
