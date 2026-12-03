@@ -155,7 +155,6 @@ class VoiceListeningService : Service() {
                 if (sessionEvent?.type == WakeWordSessionController.EventType.COMMAND_WINDOW_EXPIRED) {
                     overlay.hide()
                     updateNotification(if (isKazakh()) "«Джарвис» сөзін күтемін" else "Слушаю слово «Джарвис»")
-                    speak(if (isKazakh()) "Сау болыңыз, мырза." else "До свидания, сэр.")
                 }
                 val frame = FloatArray(FRAME_SIZE) { pcm[it] / 32768.0f }
                 if (speaking) {
@@ -183,6 +182,13 @@ class VoiceListeningService : Service() {
     private fun processUtterance(samples: FloatArray) {
         val recognized = asr?.transcribe(samples)?.trim().orEmpty()
         if (recognized.isBlank()) return
+        if (VoiceCommandNormalizer.isStopListening(recognized)) {
+            if (::overlay.isInitialized) overlay.hide()
+            updateNotification(if (isKazakh()) "Тыңдау тоқтатылды" else "Прослушивание остановлено")
+            stopListening()
+            stopSelf()
+            return
+        }
         if (VoiceCommandNormalizer.isGoodbye(recognized)) {
             speak(if (isKazakh()) "Сау болыңыз, мырза." else "До свидания, сэр.")
             if (::overlay.isInitialized) overlay.hide()
@@ -201,11 +207,15 @@ class VoiceListeningService : Service() {
             }
             WakeWordSessionController.EventType.COMMAND_READY -> {
                 val command = event.command.orEmpty()
+                val normalizedCommand = VoiceCommandNormalizer.normalize(command)
+                val action = VoiceCommandRouter.resolve(normalizedCommand)
+                // Unrecognized background speech must not trigger a spoken error or fake action.
+                if (action == null) return
                 updateNotification("Активная сессия: ${command.take(55)}")
                 if (overlay.hasPermission()) overlay.show("Выполняю: ${command.take(45)}")
                 val answer = executeCommand(command)
                 if (overlay.hasPermission()) overlay.update(if (isKazakh()) "Иә, мырза" else "Да, сэр")
-                val spokenAnswer = localizeAnswer(VoiceCommandRouter.resolve(VoiceCommandNormalizer.normalize(command)), answer)
+                val spokenAnswer = localizeAnswer(action, answer)
                 speak(if (isKazakh()) "Иә, мырза. $spokenAnswer" else "Да, сэр. $answer")
                 updateNotification("Сессия активна — говори следующую команду")
             }
