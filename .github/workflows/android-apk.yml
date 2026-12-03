@@ -7,6 +7,10 @@ on:
       - main
     paths:
       - ".github/workflows/android-apk.yml"
+      - "app/src/main/**"
+      - "app/src/test/**"
+      - "app/build.gradle.kts"
+      - "gradle/libs.versions.toml"
 
 concurrency:
   group: android-apk-${{ github.ref }}
