@@ -197,7 +197,7 @@ class VoiceListeningService : Service() {
             recognized,
             android.os.SystemClock.elapsedRealtime()
         ) { phrase ->
-            VoiceCommandRouter.resolve(VoiceCommandNormalizer.normalize(phrase)) != null
+            VoiceCommandRouter.resolve(VoiceCommandNormalizer.normalize(phrase)) != null || MovieSearchRequestParser.parse(phrase) != null
         } ?: return
         when (event.type) {
             WakeWordSessionController.EventType.WAKE_WORD_DETECTED -> {
@@ -323,6 +323,17 @@ class VoiceListeningService : Service() {
     }
 
     private fun executeCommand(command: String): String {
+        val movieRequest = MovieSearchRequestParser.parse(command)
+        if (movieRequest != null) {
+            val chooser = Intent(this, MovieChoiceActivity::class.java)
+                .putExtra(MovieChoiceActivity.EXTRA_MOVIE_TITLE, movieRequest.title)
+                .putExtra(MovieChoiceActivity.EXTRA_PREFERRED_APP, movieRequest.preferredApp?.name)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            return runCatching {
+                startActivity(chooser)
+                "Показываю варианты LIFT и ZONA для фильма «${movieRequest.title}»"
+            }.getOrElse { "Не удалось открыть окно выбора приложений" }
+        }
         return when (VoiceCommandRouter.resolve(VoiceCommandNormalizer.normalize(command))) {
             VoiceCommandAction.VOLUME_UP -> adjustVolume(AudioManager.ADJUST_RAISE)
             VoiceCommandAction.VOLUME_DOWN -> adjustVolume(AudioManager.ADJUST_LOWER)
@@ -338,8 +349,10 @@ class VoiceListeningService : Service() {
             VoiceCommandAction.STOP -> mediaKey(KeyEvent.KEYCODE_MEDIA_PAUSE, "Команда паузы отправлена активному медиаплееру")
             VoiceCommandAction.BLUETOOTH_MUSIC_OFF -> mediaKey(KeyEvent.KEYCODE_MEDIA_PAUSE, "Отправила команду паузы Bluetooth-медиасессии; прошивка может её не поддерживать")
             VoiceCommandAction.RADIO_OFF -> controlRadio(false)
-            VoiceCommandAction.HOME, VoiceCommandAction.YOUTUBE_OFF, VoiceCommandAction.NAVIGATOR_OFF ->
+            VoiceCommandAction.HOME, VoiceCommandAction.YOUTUBE_OFF ->
                 if (JarvisAccessibilityService.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_HOME)) "Возвращаюсь на главный экран" else "Включи службу специальных возможностей Jarvis"
+            VoiceCommandAction.NAVIGATOR_OFF ->
+                if (JarvisAccessibilityService.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_HOME)) "Закрываю навигацию и возвращаюсь на главный экран" else "Включи службу специальных возможностей Jarvis"
             VoiceCommandAction.YOUTUBE_ON -> launch("com.google.android.youtube", "Открываю YouTube")
             VoiceCommandAction.TV_ON -> launchInstalledApp(
                 listOf("es.ottplayer.tv", "com.ottplayer.tv", "com.ottplayer"),
@@ -353,7 +366,10 @@ class VoiceListeningService : Service() {
                 "Zona или Лифт",
                 "Открываю приложение для фильмов"
             )
-            VoiceCommandAction.NAVIGATOR_ON -> launch("com.google.android.apps.maps", "Открываю навигатор")
+            VoiceCommandAction.NAVIGATOR_ON -> runCatching {
+                startActivity(Intent(this, NavigationChoiceActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                "Показываю выбор: 2ГИС или Яндекс Навигатор"
+            }.getOrElse { "Не удалось открыть выбор навигации" }
             VoiceCommandAction.CAMERA_ON -> launchCamera()
             VoiceCommandAction.CAMERA_OFF -> if (JarvisAccessibilityService.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK)) "Закрываю камеру" else "Не удалось закрыть камеру"
             VoiceCommandAction.ACCEPT -> if (JarvisAccessibilityService.clickVisibleChoice(true)) "Подтверждаю" else "Не нашла кнопку принятия"

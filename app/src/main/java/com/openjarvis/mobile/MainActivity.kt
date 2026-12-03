@@ -137,19 +137,19 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                         Spacer(Modifier.height(22.dp))
                         Text("ГОЛОСОВОЕ УПРАВЛЕНИЕ БЕЗ КЛЮЧЕЙ", color = Color(0xFF75D7FF), fontSize = 12.sp)
                         Text(
-                            "Русское офлайн-распознавание уже встроено в APK. Интернет и ручная загрузка модели не нужны; выполнение отдельных действий зависит от Android, разрешений и возможностей магнитолы.",
+                            "Русское офлайн-распознавание уже встроено в APK. Интернет и ручная загрузка модели не нужны. Также можно сказать: «Найди фильм» и назвать его — Jarvis покажет установленные LIFT и ZONA для выбора. Автоматический поиск внутри каталогов подключается отдельно после проверки приложений.",
                             color = Color(0xFF9DB5CC),
                             fontSize = 13.sp
                         )
                         OutlinedButton(
                             onClick = { showCommandList = !showCommandList },
                             modifier = Modifier.fillMaxWidth()
-                        ) { Text(if (showCommandList) "СКРЫТЬ СПИСОК КОМАНД" else "ПОКАЗАТЬ ВСЕ 37 КОМАНД") }
+                        ) { Text(if (showCommandList) "СКРЫТЬ СПИСОК КОМАНД" else "ПОКАЗАТЬ КОМАНДЫ И ВОЗМОЖНОСТИ") }
                         if (showCommandList) {
                             Text(
                                 listOf(
                                     "Включить радио", "Включить Bluetooth музыку", "Включить телефон",
-                                    "Включить навигатор", "Выключить радио", "Выключить Bluetooth музыку",
+                                    "Включить навигацию (выбор 2ГИС / Яндекс Навигатор)", "Выключить навигацию", "Выключить радио", "Выключить Bluetooth музыку",
                                     "Выключить телефон", "Выключить навигатор", "Включить YouTube",
                                     "Выключить YouTube", "Главный экран", "Разделение экрана",
                                     "Предыдущая песня", "Следующая песня", "Увеличить громкость",
@@ -158,6 +158,8 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                                     "Выключить камеру", "Принять", "Отменить", "Включить звук",
                                     "Выключить звук", "Увеличить яркость", "Уменьшить яркость",
                                     "Максимальная яркость", "Минимальная яркость", "Давление в шинах",
+                                    "Поиск фильма: «Найди фильм Интерстеллар» — выбор LIFT или ZONA",
+                                    "Поиск фильма в приложении: «Найди фильм Дюна в ZONA»",
                                     "Включить музыку", "Выключить музыку", "Включить телевидение / OttPlayer",
                                     "Включить кино (Zona / Лифт)", "Следующий канал (OttPlayer)", "Предыдущий канал (OttPlayer)"
                                 ).mapIndexed { index, item -> "${index + 1}. $item" }.joinToString("\n"),
@@ -362,7 +364,9 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             VoiceCommandAction.RADIO_ON -> controlRadio(true)
             VoiceCommandAction.BLUETOOTH_MUSIC_ON -> startBluetoothMusic()
             VoiceCommandAction.PHONE_ON -> respond("Телефон уже включён. Запустить выключенное устройство голосом из приложения невозможно.")
-            VoiceCommandAction.NAVIGATOR_ON -> launchApp("com.google.android.apps.maps", "Google Карты")
+            VoiceCommandAction.NAVIGATOR_ON -> runCatching {
+                startActivity(Intent(this, NavigationChoiceActivity::class.java))
+            }.onFailure { respond("Не удалось открыть выбор навигации") }
             VoiceCommandAction.RADIO_OFF -> controlRadio(false)
             VoiceCommandAction.BLUETOOTH_MUSIC_OFF -> sendMediaKey(KeyEvent.KEYCODE_MEDIA_PAUSE, "Команда паузы отправлена; фактическая остановка Bluetooth-музыки не подтверждена.")
             VoiceCommandAction.PHONE_OFF -> respond("Android не разрешает обычному приложению выключать питание телефона. Если ты имел в виду выключить экран, скажи «Выключить экран».")
@@ -417,11 +421,11 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             "wi-fi" in text || "вай фай" in text || "вайфай" in text || "блютуз" in text || "bluetooth" in text ->
                 openConnectivityPanel()
             text in listOf("список команд", "покажи список команд", "какие команды ты знаешь") ->
-                respond("Доступны 37 команд. Открой кнопку «Показать 37 команд» на главном экране Jarvis.")
+                respond("Доступны голосовые команды и поиск фильмов в LIFT и ZONA. Открой список возможностей на главном экране Jarvis.")
             else -> {
                 val app = findApp(text)
                 if (app != null) launchApp(app.first, app.second)
-                else respond("Эту свободную фразу я пока не поддерживаю. Я работаю без облака и распознаю 37 утверждённых команд. Скажи «Покажи список команд».")
+                else respond("Эту свободную фразу я пока не поддерживаю. Я работаю офлайн с утверждёнными командами и голосовым поиском фильмов в LIFT и ZONA. Скажи «Покажи список команд».")
             }
         }
     }
