@@ -5,6 +5,14 @@ import org.junit.Test
 
 class VoiceCommandNormalizerTest {
     @Test
+    fun restCommandStopsListeningWithOrWithoutWakeWord() {
+        assertEquals(true, VoiceCommandNormalizer.isStopListening("Джарвис, отдохни"))
+        assertEquals(true, VoiceCommandNormalizer.isStopListening("Отдохни"))
+        assertEquals(true, VoiceCommandNormalizer.isStopListening("Останови прослушивание"))
+        assertEquals(false, VoiceCommandNormalizer.isStopListening("Отдохни, включи радио"))
+    }
+
+    @Test
     fun goodbyePhraseIsRecognizedOnlyAsAStandalonePhrase() {
         assertEquals(true, VoiceCommandNormalizer.isGoodbye("Пока, Джарвис!"))
         assertEquals(true, VoiceCommandNormalizer.isGoodbye("До свидания, Джарвис"))
