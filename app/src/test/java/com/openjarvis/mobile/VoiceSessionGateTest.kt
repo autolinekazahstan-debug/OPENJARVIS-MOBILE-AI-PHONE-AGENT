@@ -1,0 +1,48 @@
+package com.openjarvis.mobile
+
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class VoiceSessionGateTest {
+    @Test
+    fun ignoresSpeechUntilExactWakePhrase() {
+        val gate = VoiceSessionGate()
+        assertEquals(VoiceSessionGate.Event.Ignore, gate.onRecognizedText("включи радио", 100L))
+        assertEquals(VoiceSessionGate.State.WAITING_FOR_WAKE_WORD, gate.state)
+        assertEquals(
+            VoiceSessionGate.Event.WakeAcknowledged,
+            gate.onRecognizedText("Привет, Джарвис!", 200L)
+        )
+        assertEquals(VoiceSessionGate.State.WAITING_FOR_COMMAND, gate.state)
+    }
+
+    @Test
+    fun acceptsCommandOnlyInsideSevenSecondWindow() {
+        val gate = VoiceSessionGate()
+        gate.onRecognizedText("Привет, Джарвис", 1_000L)
+        assertEquals(
+            VoiceSessionGate.Event.CommandCandidate("включить радио"),
+            gate.onRecognizedText("Включить радио", 7_999L)
+        )
+        assertEquals(VoiceSessionGate.Event.TimedOut, gate.poll(8_000L))
+        assertEquals(VoiceSessionGate.State.WAITING_FOR_WAKE_WORD, gate.state)
+    }
+
+    @Test
+    fun unrelatedSpeechAfterWakeIsOnlyPassedAsCandidateAndNeverCreatesErrorReply() {
+        val gate = VoiceSessionGate()
+        gate.onRecognizedText("Привет, Джарвис", 0L)
+        assertEquals(
+            VoiceSessionGate.Event.CommandCandidate("сегодня хорошая погода"),
+            gate.onRecognizedText("Сегодня хорошая погода", 1_000L)
+        )
+    }
+
+    @Test
+    fun wakePhraseIsRequiredAgainAfterReset() {
+        val gate = VoiceSessionGate()
+        gate.onRecognizedText("Привет, Джарвис", 0L)
+        gate.reset()
+        assertEquals(VoiceSessionGate.Event.Ignore, gate.onRecognizedText("включи радио", 1L))
+    }
+}
