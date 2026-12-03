@@ -57,5 +57,3 @@ jobs:
           name: OpenJarvis-unit-test-reports
           path: app/build/test-results/testDebugUnitTest/
           if-no-files-found: warn
-
-# Re-run validation for the background wake-word session implementation.
