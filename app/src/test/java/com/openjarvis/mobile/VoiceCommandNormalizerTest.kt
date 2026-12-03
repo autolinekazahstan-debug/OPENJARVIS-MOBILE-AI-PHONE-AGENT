@@ -56,9 +56,25 @@ class VoiceCommandNormalizerTest {
         val actions = commands.map { command ->
             VoiceCommandRouter.resolve(VoiceCommandNormalizer.normalize(command))
         }
-        assertEquals(31, VoiceCommandRouter.supportedCommands().size)
+        assertEquals(35, VoiceCommandRouter.supportedCommands().size)
         assertEquals(31, actions.toSet().size)
         assertEquals(31, actions.count { it != null })
+    }
+
+    @Test
+    fun newTvAndMovieCommandsAreRoutedAndNormalized() {
+        val cases = mapOf(
+            "Открой телевизор" to VoiceCommandAction.TV_OPEN,
+            "Выключи телевизор" to VoiceCommandAction.TV_CLOSE,
+            "Запусти фильмы" to VoiceCommandAction.MOVIES_OPEN,
+            "Закрой фильмы" to VoiceCommandAction.MOVIES_CLOSE
+        )
+        assertEquals(35, VoiceCommandRouter.supportedCommands().size)
+        cases.forEach { (spoken, expectedAction) ->
+            val normalized = VoiceCommandNormalizer.normalize(spoken)
+            assertEquals(expectedAction.name.lowercase().replace("_", " "), normalized)
+            assertEquals(expectedAction, VoiceCommandRouter.resolve(normalized))
+        }
     }
 
     @Test
