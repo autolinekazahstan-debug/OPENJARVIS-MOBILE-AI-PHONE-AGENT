@@ -116,6 +116,28 @@ class WakeWordSessionControllerTest {
         assertEquals(WakeWordSessionController.State.IDLE, controller.state)
     }
 
+
+    @Test
+    fun wakingPhraseWorksAgainAfterSessionIsResetForRest() {
+        val controller = WakeWordSessionController()
+        assertEquals(
+            WakeWordSessionController.EventType.WAKE_WORD_DETECTED,
+            controller.onUtterance("Привет, Джарвис", 1_000L).type
+        )
+
+        // The service handles the rest phrase by resetting the session, not stopping
+        // its microphone loop. This verifies the controller can hear the next wake.
+        controller.reset()
+        assertEquals(WakeWordSessionController.State.IDLE, controller.state)
+        assertEquals(
+            WakeWordSessionController.EventType.WAKE_WORD_DETECTED,
+            controller.onUtterance("Привет, Джарвис", 5_000L).type
+        )
+        val command = controller.onUtterance("Включи музыку", 6_000L)
+        assertEquals(WakeWordSessionController.EventType.COMMAND_READY, command.type)
+        assertEquals("включи музыку", command.command)
+    }
+
     @Test
     fun wakeWordCanStartNewSessionAfterTimeout() {
         val controller = WakeWordSessionController(commandWindowMs = 7_000L)
