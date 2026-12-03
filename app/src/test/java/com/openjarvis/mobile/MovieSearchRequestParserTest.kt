@@ -12,7 +12,7 @@ class MovieSearchRequestParserTest {
     @Test fun parsesOptionalAppChoiceInRussianAndEnglish() {
         assertEquals(MovieSearchRequest("Дюна", MovieApp.ZONA), MovieSearchRequestParser.parse("Найди мне фильм Дюна в Zona"))
         assertEquals(MovieSearchRequest("Матрица", MovieApp.LIFT), MovieSearchRequestParser.parse("Поищи кино Матрица в Lift"))
-        assertEquals(MovieSearchRequest("интерстеллар", MovieApp.LIFT), MovieSearchRequestParser.parse("Найди фильм Интерстеллар в лифте"))
+        assertEquals(MovieSearchRequest("Интерстеллар", MovieApp.LIFT), MovieSearchRequestParser.parse("Найди фильм Интерстеллар в лифте"))
     }
 
     @Test fun rejectsIncompleteOrUnrelatedPhrases() {
