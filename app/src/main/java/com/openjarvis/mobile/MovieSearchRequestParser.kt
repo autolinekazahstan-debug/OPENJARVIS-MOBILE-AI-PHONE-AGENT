@@ -3,14 +3,8 @@ package com.openjarvis.mobile
 import java.text.Normalizer
 import java.util.Locale
 
-/**
- * Parses explicit movie-search requests without guessing a title from arbitrary speech.
- * Examples: "найди фильм Интерстеллар", "поищи кино Дюна в Zona".
- */
-data class MovieSearchRequest(
-    val title: String,
-    val preferredApp: MovieApp? = null
-)
+/** Parses explicit movie-search requests without guessing titles from arbitrary speech. */
+data class MovieSearchRequest(val title: String, val preferredApp: MovieApp? = null)
 
 enum class MovieApp(val displayName: String, val label: String) {
     LIFT("LIFT", "Lift"),
@@ -25,18 +19,21 @@ object MovieSearchRequestParser {
     )
 
     fun parse(input: String): MovieSearchRequest? {
-        var text = canonicalize(input)
-        text = text.replace(Regex("^джарвис\\s+"), "").trim()
-        val prefix = prefixes.firstOrNull { text == it || text.startsWith("$it ") } ?: return null
-        text = text.removePrefix(prefix).trim()
+        var text = Normalizer.normalize(input, Normalizer.Form.NFKC).trim()
+        text = text.replace(Regex("^[\\s,!.?]*джарвис[\\s,!.?]+", RegexOption.IGNORE_CASE), "").trim()
+        val prefix = prefixes.firstOrNull {
+            text.equals(it, ignoreCase = true) ||
+                text.startsWith("$it ", ignoreCase = true)
+        } ?: return null
+        text = text.drop(prefix.length).trim().trim(',', '.', '!', '?')
         if (text.isBlank()) return null
 
         var preferred: MovieApp? = null
         val appSuffixes = listOf(
-            Regex("\\s+в\\s+лифте?$") to MovieApp.LIFT,
-            Regex("\\s+в\\s+lift$") to MovieApp.LIFT,
-            Regex("\\s+в\\s+зоне?$") to MovieApp.ZONA,
-            Regex("\\s+в\\s+zona$") to MovieApp.ZONA
+            Regex("\\s+в\\s+лифте?$", RegexOption.IGNORE_CASE) to MovieApp.LIFT,
+            Regex("\\s+в\\s+lift$", RegexOption.IGNORE_CASE) to MovieApp.LIFT,
+            Regex("\\s+в\\s+зоне?$", RegexOption.IGNORE_CASE) to MovieApp.ZONA,
+            Regex("\\s+в\\s+zona$", RegexOption.IGNORE_CASE) to MovieApp.ZONA
         )
         for ((pattern, app) in appSuffixes) {
             if (pattern.containsMatchIn(text)) {
@@ -45,16 +42,9 @@ object MovieSearchRequestParser {
                 break
             }
         }
-        val title = text.replace(Regex("^(фильм|кино)\\s+"), "").trim()
+        val title = text.replace(Regex("^(фильм|кино)\\s+", RegexOption.IGNORE_CASE), "")
+            .trim().trim(',', '.', '!', '?')
         if (title.length < 2 || title.length > 120) return null
         return MovieSearchRequest(title, preferred)
     }
-
-    private fun canonicalize(value: String): String =
-        Normalizer.normalize(value, Normalizer.Form.NFKC)
-            .lowercase(Locale.ROOT)
-            .replace('ё', 'е')
-            .replace(Regex("[^\\p{L}\\p{N}]+"), " ")
-            .trim()
-            .replace(Regex("\\s+"), " ")
 }
