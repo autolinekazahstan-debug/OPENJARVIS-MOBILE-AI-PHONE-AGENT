@@ -144,7 +144,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                         OutlinedButton(
                             onClick = { showCommandList = !showCommandList },
                             modifier = Modifier.fillMaxWidth()
-                        ) { Text(if (showCommandList) "СКРЫТЬ СПИСОК КОМАНД" else "ПОКАЗАТЬ ВСЕ 37 КОМАНД") }
+                        ) { Text(if (showCommandList) "СКРЫТЬ СПИСОК КОМАНД" else "ПОКАЗАТЬ КОМАНДЫ И ВОЗМОЖНОСТИ") }
                         if (showCommandList) {
                             Text(
                                 listOf(
@@ -418,11 +418,11 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             "wi-fi" in text || "вай фай" in text || "вайфай" in text || "блютуз" in text || "bluetooth" in text ->
                 openConnectivityPanel()
             text in listOf("список команд", "покажи список команд", "какие команды ты знаешь") ->
-                respond("Доступны 37 команд. Открой кнопку «Показать 37 команд» на главном экране Jarvis.")
+                respond("Доступны голосовые команды и поиск фильмов в LIFT и ZONA. Открой список возможностей на главном экране Jarvis.")
             else -> {
                 val app = findApp(text)
                 if (app != null) launchApp(app.first, app.second)
-                else respond("Эту свободную фразу я пока не поддерживаю. Я работаю без облака и распознаю 37 утверждённых команд. Скажи «Покажи список команд».")
+                else respond("Эту свободную фразу я пока не поддерживаю. Я работаю офлайн с утверждёнными командами и голосовым поиском фильмов в LIFT и ZONA. Скажи «Покажи список команд».")
             }
         }
     }
