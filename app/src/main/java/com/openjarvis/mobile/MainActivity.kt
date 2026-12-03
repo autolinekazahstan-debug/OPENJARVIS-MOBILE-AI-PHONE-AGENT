@@ -149,7 +149,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                             Text(
                                 listOf(
                                     "Включить радио", "Включить Bluetooth музыку", "Включить телефон",
-                                    "Включить навигатор (2ГИС / Яндекс Навигатор)", "Выключить навигацию", "Выключить радио", "Выключить Bluetooth музыку",
+                                    "Включить навигацию (выбор 2ГИС / Яндекс Навигатор)", "Выключить навигацию", "Выключить радио", "Выключить Bluetooth музыку",
                                     "Выключить телефон", "Выключить навигатор", "Включить YouTube",
                                     "Выключить YouTube", "Главный экран", "Разделение экрана",
                                     "Предыдущая песня", "Следующая песня", "Увеличить громкость",
@@ -159,6 +159,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                                     "Выключить звук", "Увеличить яркость", "Уменьшить яркость",
                                     "Максимальная яркость", "Минимальная яркость", "Давление в шинах",
                                     "Поиск фильма: «Найди фильм Интерстеллар» — выбор LIFT или ZONA",
+                                    "Поиск фильма в приложении: «Найди фильм Дюна в ZONA»",
                                     "Включить музыку", "Выключить музыку", "Включить телевидение / OttPlayer",
                                     "Включить кино (Zona / Лифт)", "Следующий канал (OttPlayer)", "Предыдущий канал (OttPlayer)"
                                 ).mapIndexed { index, item -> "${index + 1}. $item" }.joinToString("\n"),
@@ -363,7 +364,9 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             VoiceCommandAction.RADIO_ON -> controlRadio(true)
             VoiceCommandAction.BLUETOOTH_MUSIC_ON -> startBluetoothMusic()
             VoiceCommandAction.PHONE_ON -> respond("Телефон уже включён. Запустить выключенное устройство голосом из приложения невозможно.")
-            VoiceCommandAction.NAVIGATOR_ON -> launchApp("com.google.android.apps.maps", "Google Карты")
+            VoiceCommandAction.NAVIGATOR_ON -> runCatching {
+                startActivity(Intent(this, NavigationChoiceActivity::class.java))
+            }.onFailure { respond("Не удалось открыть выбор навигации") }
             VoiceCommandAction.RADIO_OFF -> controlRadio(false)
             VoiceCommandAction.BLUETOOTH_MUSIC_OFF -> sendMediaKey(KeyEvent.KEYCODE_MEDIA_PAUSE, "Команда паузы отправлена; фактическая остановка Bluetooth-музыки не подтверждена.")
             VoiceCommandAction.PHONE_OFF -> respond("Android не разрешает обычному приложению выключать питание телефона. Если ты имел в виду выключить экран, скажи «Выключить экран».")
