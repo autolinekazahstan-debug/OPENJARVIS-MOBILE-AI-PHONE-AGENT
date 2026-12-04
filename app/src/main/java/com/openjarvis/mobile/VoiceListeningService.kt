@@ -140,7 +140,7 @@ class VoiceListeningService : Service() {
                 acquire()
             }
             audio.startRecording()
-            updateNotification("Слушаю слово «Джарвис»")
+            updateNotification("Ожидаю слово «Братуха»")
             val pcm = ShortArray(FRAME_SIZE)
             while (running.get()) {
                 var offset = 0
@@ -154,8 +154,8 @@ class VoiceListeningService : Service() {
                 val sessionEvent = wakeController?.tick(now)
                 if (sessionEvent?.type == WakeWordSessionController.EventType.COMMAND_WINDOW_EXPIRED) {
                     overlay.hide()
-                    updateNotification(if (isKazakh()) "«Джарвис» сөзін күтемін" else "Слушаю слово «Джарвис»")
-                    speak(if (isKazakh()) "Сау болыңыз, мырза." else "До свидания, сэр.")
+                    updateNotification(if (isKazakh()) "«Братуха» сөзін күтемін" else "Ожидаю слово «Братуха»")
+                    // No spoken farewell: return silently to wake-word standby.
                 }
                 val frame = FloatArray(FRAME_SIZE) { pcm[it] / 32768.0f }
                 if (speaking) {
@@ -189,8 +189,8 @@ class VoiceListeningService : Service() {
             // can start the next session without opening the app or pressing a button.
             wakeController?.reset()
             if (::overlay.isInitialized) overlay.hide()
-            updateNotification(if (isKazakh()) "«Джарвис» сөзін күтемін" else "Слушаю слово «Джарвис»")
-            speak(if (isKazakh()) "Сау болыңыз, мырза." else "До свидания, сэр.")
+            updateNotification(if (isKazakh()) "«Братуха» сөзін күтемін" else "Ожидаю слово «Братуха»")
+            // No spoken farewell: return silently to wake-word standby.
             return
         }
         val event = wakeController?.onUtterance(
@@ -204,7 +204,7 @@ class VoiceListeningService : Service() {
                 updateNotification("Активная сессия: команды без повторного обращения")
                 if (overlay.hasPermission()) overlay.show(if (isKazakh()) "Тыңдап тұрмын" else "Слушаю")
                 else updateNotification(if (isKazakh()) "Қалқымалы терезеге рұқсат беріңіз" else "Разреши отображение поверх других окон для плавающего окна")
-                speak(if (isKazakh()) "Тыңдап тұрмын" else "Слушаю")
+                // Keep the player controller silent after wake-word detection.
             }
             WakeWordSessionController.EventType.COMMAND_READY -> {
                 val command = event.command.orEmpty()
@@ -213,7 +213,7 @@ class VoiceListeningService : Service() {
                 val answer = executeCommand(command)
                 if (overlay.hasPermission()) overlay.update(if (isKazakh()) "Иә, мырза" else "Да, сэр")
                 val spokenAnswer = localizeAnswer(VoiceCommandRouter.resolve(VoiceCommandNormalizer.normalize(command)), answer)
-                speak(if (isKazakh()) "Иә, мырза. $spokenAnswer" else "Да, сэр. $answer")
+                // Player commands are intentionally silent; keep listening for the next command.
                 updateNotification("Сессия активна — говори следующую команду")
             }
             else -> Unit
@@ -326,6 +326,8 @@ class VoiceListeningService : Service() {
         return when (VoiceCommandRouter.resolve(VoiceCommandNormalizer.normalize(command))) {
             VoiceCommandAction.VOLUME_UP -> adjustVolume(AudioManager.ADJUST_RAISE)
             VoiceCommandAction.VOLUME_DOWN -> adjustVolume(AudioManager.ADJUST_LOWER)
+            VoiceCommandAction.VOLUME_MAX -> setAbsoluteVolume(maximum = true)
+            VoiceCommandAction.VOLUME_MIN -> setAbsoluteVolume(maximum = false)
             VoiceCommandAction.SOUND_ON -> setMute(false)
             VoiceCommandAction.SOUND_OFF -> setMute(true)
             VoiceCommandAction.MUSIC_ON -> mediaKey(KeyEvent.KEYCODE_MEDIA_PLAY, "Включаю музыку в активном медиаплеере")
@@ -482,6 +484,16 @@ class VoiceListeningService : Service() {
         audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, direction, AudioManager.FLAG_SHOW_UI)
         val after = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
         return if (after == before) "Громкость уже на пределе" else "Громкость изменена"
+    }
+
+    private fun setAbsoluteVolume(maximum: Boolean): String {
+        val audio = getSystemService(AUDIO_SERVICE) as AudioManager
+        val target = if (maximum) audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC) else 0
+        audio.setStreamVolume(AudioManager.STREAM_MUSIC, target, 0)
+        val actual = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
+        return if (actual == target) {
+            if (maximum) "Громкость установлена на максимум" else "Громкость установлена на минимум"
+        } else "Android не подтвердил изменение громкости"
     }
 
     private fun setMute(mute: Boolean): String {
