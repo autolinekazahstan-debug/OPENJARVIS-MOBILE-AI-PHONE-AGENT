@@ -1,22 +1,18 @@
 package com.openjarvis.mobile.voice
 
 /**
- * Wake-word session state machine.
- * A wake phrase opens a hands-free command session. Every recognized command
- * refreshes the inactivity deadline; only 3 minutes without speech returns to standby.
- * Time values must use a monotonic clock (SystemClock.elapsedRealtime()).
+ * Hands-free command session state machine.
+ * The primary wake phrase is "Братуха"; legacy Jarvis wake phrases remain accepted.
+ * Every recognized command refreshes the 120-second inactivity deadline.
+ * Time values must use SystemClock.elapsedRealtime().
  */
 class WakeWordSessionController(
-    private val wakeWord: String = "джарвис",
-    private val commandWindowMs: Long = 180_000L
+    private val wakeWord: String = "братуха",
+    private val commandWindowMs: Long = 120_000L
 ) {
     enum class State { IDLE, WAITING_FOR_COMMAND }
     enum class EventType {
-        WAKE_WORD_DETECTED,
-        COMMAND_READY,
-        COMMAND_WINDOW_EXPIRED,
-        IGNORED,
-        WAITING
+        WAKE_WORD_DETECTED, COMMAND_READY, COMMAND_WINDOW_EXPIRED, IGNORED, WAITING
     }
     data class Event(val type: EventType, val command: String? = null)
 
@@ -39,11 +35,7 @@ class WakeWordSessionController(
         nowMs: Long,
         isKnownCommand: (String) -> Boolean = { true }
     ): Event {
-        if (expireIfNeeded(nowMs)) {
-            // The phrase that arrives after expiry is not treated as a command.
-            // It can only start a fresh session if it contains the wake word.
-            return detectWakeWord(phrase, nowMs, isKnownCommand)
-        }
+        if (expireIfNeeded(nowMs)) return detectWakeWord(phrase, nowMs, isKnownCommand)
         val normalized = normalize(phrase)
         if (normalized.isEmpty()) return Event(EventType.WAITING)
 
@@ -63,7 +55,7 @@ class WakeWordSessionController(
         val normalized = normalize(phrase)
         if (normalized.isEmpty()) return Event(EventType.IGNORED)
         val words = normalized.split(" ")
-        val wakeWords = setOf(normalize(wakeWord), "джарвис", "jarvis")
+        val wakeWords = setOf(normalize(wakeWord), "братуха", "брат", "джарвис", "jarvis")
         val wakeIndex = words.indexOfFirst { it in wakeWords }
         if (wakeIndex < 0) return Event(EventType.IGNORED)
         if (words.take(wakeIndex).any { it !in greetingWords }) return Event(EventType.IGNORED)
