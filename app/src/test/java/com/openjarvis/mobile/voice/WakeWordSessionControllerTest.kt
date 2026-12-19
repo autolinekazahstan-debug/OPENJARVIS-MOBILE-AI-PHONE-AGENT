@@ -90,11 +90,11 @@ class WakeWordSessionControllerTest {
     }
 
     @Test
-    fun onlyJarvisWakeWordIsAcceptedAndBrotherAddressIsIgnored() {
+    fun onlyJarvisWakeWordIsAcceptedAndOtherAddressIsIgnored() {
         val controller = WakeWordSessionController()
         assertEquals(
             WakeWordSessionController.EventType.IGNORED,
-            controller.onUtterance("Братуха", 500L).type
+            controller.onUtterance("Помощник", 500L).type
         )
         assertEquals(WakeWordSessionController.State.IDLE, controller.state)
         assertEquals(
