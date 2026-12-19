@@ -183,13 +183,21 @@ class VoiceListeningService : Service() {
     private fun processUtterance(samples: FloatArray) {
         val recognized = asr?.transcribe(samples)?.trim().orEmpty()
         if (recognized.isBlank()) return
-        if (VoiceCommandNormalizer.isGoodbye(recognized)) {
-            // "Отдохни" ends only the active command session. Keep the foreground
-            // microphone service, AudioRecord, VAD and ASR alive so the wake phrase
-            // can start the next session without opening the app or pressing a button.
+        if (VoiceCommandNormalizer.isEndSession(recognized)) {
+            // "Отдохни" ends only the active command session. The foreground
+            // microphone service stays alive and returns to the Jarvis wake-word standby.
             wakeController?.reset()
             if (::overlay.isInitialized) overlay.hide()
-            updateNotification(if (isKazakh()) "«Джарвис» сөзін күтемін" else "Слушаю слово «Джарвис»")
+            updateNotification(if (isKazakh()) "«Джарвис» сөзін күтемін" else "Ожидаю слово «Джарвис»")
+            speak(if (isKazakh()) "Жақсы, мырза. «Джарвис» сөзін күтемін." else "Хорошо, сэр. Жду слово «Джарвис».")
+            return
+        }
+        if (VoiceCommandNormalizer.isGoodbye(recognized)) {
+            // A farewell also closes the active dialogue, but never kills the
+            // microphone foreground service. The user can wake Jarvis again.
+            wakeController?.reset()
+            if (::overlay.isInitialized) overlay.hide()
+            updateNotification(if (isKazakh()) "«Джарвис» сөзін күтемін" else "Ожидаю слово «Джарвис»")
             speak(if (isKazakh()) "Сау болыңыз, мырза." else "До свидания, сэр.")
             return
         }
