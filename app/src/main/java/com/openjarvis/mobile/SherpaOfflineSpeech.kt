@@ -228,7 +228,7 @@ class SherpaOfflineTts(context: Context) {
     }
 
     @Synchronized
-    fun speak(text: String) {
+    fun speak(text: String, speed: Float = 1.0f) {
         if (text.isBlank() || !isReady()) return
         val engine = tts ?: createTts().also { tts = it }
         val voice = engine.lang().ifBlank { "ru-ru" }
@@ -242,7 +242,7 @@ class SherpaOfflineTts(context: Context) {
         check(phonemeCodepoints.isNotEmpty()) { "Фонемизатор не вернул текст для озвучивания" }
         val generationConfig = GenerationConfig(
             sid = 0,
-            speed = 1.0f,
+            speed = speed.coerceIn(0.8f, 1.2f),
             phonemeCodepoints = phonemeCodepoints
         )
         val audio = engine.generateWithConfig(text = "", config = generationConfig)
