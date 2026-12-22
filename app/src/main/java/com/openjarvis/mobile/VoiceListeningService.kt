@@ -204,10 +204,14 @@ class VoiceListeningService : Service() {
                 updateNotification("Активная сессия: команды без повторного обращения")
                 if (overlay.hasPermission()) overlay.show(if (isKazakh()) "Тыңдап тұрмын" else "Слушаю вас, сэр")
                 else updateNotification(if (isKazakh()) "Қалқымалы терезеге рұқсат беріңіз" else "Разреши отображение поверх других окон для плавающего окна")
-                JarvisWakeChime.play(this) {
-                    Thread {
-                        speak(if (isKazakh()) "Тыңдап тұрмын, мырза" else "Слушаю вас, сэр")
-                    }.start()
+                val greeting = if (isKazakh()) "Тыңдап тұрмын, мырза" else "Слушаю вас, сэр"
+                runCatching {
+                    JarvisWakeChime.play(this) {
+                        Thread { speak(greeting) }.start()
+                    }
+                }.onFailure {
+                    updateNotification("Сигнал пробуждения недоступен, продолжаю голосовой ответ")
+                    Thread { speak(greeting) }.start()
                 }
             }
             WakeWordSessionController.EventType.COMMAND_READY -> {
@@ -243,7 +247,9 @@ class VoiceListeningService : Service() {
                 }
                 val localeResult = system.setLanguage(if (kazakh) java.util.Locale("kk", "KZ") else java.util.Locale("ru", "RU"))
                 val selectedVoiceName = prefs.getString("system_voice_name", "") ?: ""
-                system.voices?.firstOrNull { it.name == selectedVoiceName }?.let { system.voice = it }
+                val expectedLanguage = if (kazakh) "kk" else "ru"
+                system.voices?.firstOrNull { it.name == selectedVoiceName && it.locale.language == expectedLanguage }
+                    ?.let { system.voice = it }
                 system.setSpeechRate(speed)
                 system.setPitch(pitch)
                 if (localeResult == android.speech.tts.TextToSpeech.LANG_MISSING_DATA ||
