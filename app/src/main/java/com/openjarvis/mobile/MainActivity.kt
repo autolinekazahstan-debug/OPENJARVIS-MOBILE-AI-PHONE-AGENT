@@ -212,6 +212,11 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                         OutlinedButton(onClick = { speak("Здравствуйте, сэр. Джарвис на связи.") }, modifier = Modifier.fillMaxWidth()) {
                             Text("ПРОСЛУШАТЬ ГОЛОС")
                         }
+                        OutlinedButton(
+                            onClick = { runCatching { JarvisWakeChime.play(this@MainActivity, respectPreference = false) }
+                                .onFailure { statusText = "Не удалось воспроизвести сигнал: " + (it.message ?: "ошибка аудио") } },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("ПРОСЛУШАТЬ СИГНАЛ ПРОБУЖДЕНИЯ") }
                         Spacer(Modifier.height(22.dp))
                         Text("ГОЛОСОВОЕ УПРАВЛЕНИЕ БЕЗ КЛЮЧЕЙ", color = Color(0xFF75D7FF), fontSize = 12.sp)
                         Text(
