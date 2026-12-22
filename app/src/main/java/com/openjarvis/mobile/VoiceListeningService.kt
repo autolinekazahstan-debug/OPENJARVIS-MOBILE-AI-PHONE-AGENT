@@ -226,10 +226,12 @@ class VoiceListeningService : Service() {
         try {
             val kazakh = isKazakh()
             val offline = tts
-            val selectedProfile = getSharedPreferences("car_jarvis_settings", MODE_PRIVATE)
-                .getString("voice_profile", "piper") ?: "piper"
+            val prefs = getSharedPreferences("car_jarvis_settings", MODE_PRIVATE)
+            val selectedProfile = prefs.getString("voice_profile", "piper") ?: "piper"
+            val speed = prefs.getFloat("voice_speed", 1.0f).coerceIn(0.8f, 1.2f)
+            val pitch = prefs.getFloat("voice_pitch", 0.92f).coerceIn(0.75f, 1.15f)
             if (!kazakh && selectedProfile == "piper" && offline?.isReady() == true) {
-                offline.speak(text)
+                offline.speak(text, speed)
             } else {
                 val system = systemTts
                 if (!systemTtsReady || system == null) {
@@ -237,6 +239,10 @@ class VoiceListeningService : Service() {
                     return
                 }
                 val localeResult = system.setLanguage(if (kazakh) java.util.Locale("kk", "KZ") else java.util.Locale("ru", "RU"))
+                val selectedVoiceName = prefs.getString("system_voice_name", "") ?: ""
+                system.voices?.firstOrNull { it.name == selectedVoiceName }?.let { system.voice = it }
+                system.setSpeechRate(speed)
+                system.setPitch(pitch)
                 if (localeResult == android.speech.tts.TextToSpeech.LANG_MISSING_DATA ||
                     localeResult == android.speech.tts.TextToSpeech.LANG_NOT_SUPPORTED) {
                     updateNotification(if (kazakh) "Бұл құрылғыда қазақша TTS дауысы жоқ" else "На устройстве нет русского голоса TTS")
