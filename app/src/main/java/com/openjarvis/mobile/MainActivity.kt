@@ -34,6 +34,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.getValue
@@ -56,6 +58,11 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private var modelInstallStatus by mutableStateOf("Офлайн-модели ещё не загружены")
     private var showCommandList by mutableStateOf(false)
     private var assistantLanguage by mutableStateOf("ru")
+    private var availableSystemVoices by mutableStateOf<List<android.speech.tts.Voice>>(emptyList())
+    private var selectedSystemVoice by mutableStateOf("")
+    private var voiceSpeed by mutableStateOf(1.0f)
+    private var voicePitch by mutableStateOf(0.92f)
+    private var wakeChimeEnabled by mutableStateOf(true)
     private val mainHandler = Handler(Looper.getMainLooper())
     private var ttsReady = false
     private val offlineAsr by lazy { SherpaOfflineAsr(applicationContext) }
@@ -76,7 +83,12 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         tts = TextToSpeech(this, this)
-        assistantLanguage = getSharedPreferences("car_jarvis_settings", MODE_PRIVATE).getString("assistant_language", "ru") ?: "ru"
+        val voicePrefs = getSharedPreferences("car_jarvis_settings", MODE_PRIVATE)
+        assistantLanguage = voicePrefs.getString("assistant_language", "ru") ?: "ru"
+        selectedSystemVoice = voicePrefs.getString("system_voice_name", "") ?: ""
+        voiceSpeed = voicePrefs.getFloat("voice_speed", 1.0f).coerceIn(0.8f, 1.2f)
+        voicePitch = voicePrefs.getFloat("voice_pitch", 0.92f).coerceIn(0.75f, 1.15f)
+        wakeChimeEnabled = voicePrefs.getBoolean("wake_chime_enabled", true)
         modelInstallStatus = "Подготовка встроенной русской модели распознавания..."
         setContent {
             MaterialTheme(colorScheme = darkColorScheme(
@@ -158,9 +170,45 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                             ) { Text(if (voiceProfile == "system") "✓ ANDROID TTS" else "ANDROID TTS") }
                         }
                         Text(
-                            "Piper — локальный русский голос Denis. Android TTS использует установленный на устройстве голос. Точный голос из фильма не копируется.",
+                            "Piper — локальный русский голос Denis. Android TTS позволяет выбрать один из голосов, уже установленных на устройстве. Точный голос из фильма не копируется.",
                             color = Color(0xFF9DB5CC), fontSize = 12.sp
                         )
+                        Spacer(Modifier.height(12.dp))
+                        Text("СИСТЕМНЫЙ ГОЛОС", color = Color(0xFF75D7FF), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        if (availableSystemVoices.isEmpty()) {
+                            Text("Android пока не предоставил список установленных голосов.", color = Color(0xFF9DB5CC), fontSize = 12.sp)
+                        } else {
+                            availableSystemVoices.filter { it.locale.language == if (assistantLanguage == "kk") "kk" else "ru" }
+                                .take(8).forEach { voice ->
+                                    OutlinedButton(
+                                        onClick = {
+                                            selectedSystemVoice = voice.name
+                                            getSharedPreferences("car_jarvis_settings", MODE_PRIVATE).edit().putString("system_voice_name", voice.name).apply()
+                                            statusText = "Выбран голос: " + voice.name
+                                        },
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) { Text((if (selectedSystemVoice == voice.name) "✓ " else "") + voice.locale.displayName + " · " + voice.name) }
+                                }
+                        }
+                        Text("СКОРОСТЬ РЕЧИ", color = Color(0xFF9DB5CC), fontSize = 12.sp)
+                        Slider(value = voiceSpeed, onValueChange = { voiceSpeed = it }, valueRange = 0.8f..1.2f,
+                            onValueChangeFinished = { getSharedPreferences("car_jarvis_settings", MODE_PRIVATE).edit().putFloat("voice_speed", voiceSpeed).apply() })
+                        Text("ВЫСОТА ГОЛОСА", color = Color(0xFF9DB5CC), fontSize = 12.sp)
+                        Slider(value = voicePitch, onValueChange = { voicePitch = it }, valueRange = 0.75f..1.15f,
+                            onValueChangeFinished = { getSharedPreferences("car_jarvis_settings", MODE_PRIVATE).edit().putFloat("voice_pitch", voicePitch).apply() })
+                        androidx.compose.foundation.layout.Row(
+                            modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text("СИГНАЛ ПРОБУЖДЕНИЯ", color = Color(0xFF75D7FF), fontSize = 12.sp)
+                            Switch(checked = wakeChimeEnabled, onCheckedChange = {
+                                wakeChimeEnabled = it
+                                getSharedPreferences("car_jarvis_settings", MODE_PRIVATE).edit().putBoolean("wake_chime_enabled", it).apply()
+                            })
+                        }
+                        OutlinedButton(onClick = { speak("Здравствуйте, сэр. Джарвис на связи.") }, modifier = Modifier.fillMaxWidth()) {
+                            Text("ПРОСЛУШАТЬ ГОЛОС")
+                        }
                         Spacer(Modifier.height(22.dp))
                         Text("ГОЛОСОВОЕ УПРАВЛЕНИЕ БЕЗ КЛЮЧЕЙ", color = Color(0xFF75D7FF), fontSize = 12.sp)
                         Text(
@@ -252,6 +300,10 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         ttsReady = status == TextToSpeech.SUCCESS
         if (ttsReady) {
             val result = tts?.setLanguage(Locale("ru", "RU"))
+            availableSystemVoices = tts?.voices.orEmpty()
+                .filter { it.locale.language == "ru" || it.locale.language == "kk" }
+                .sortedByDescending { it.quality }
+            availableSystemVoices.firstOrNull { it.name == selectedSystemVoice }?.let { tts?.voice = it }
             if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) {
                 statusText = "Русский голос TTS не установлен на устройстве"
             }
@@ -703,17 +755,27 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     }
 
     private fun speak(message: String) {
-        if (offlineTts.isReady()) {
+        val prefs = getSharedPreferences("car_jarvis_settings", MODE_PRIVATE)
+        val profile = prefs.getString("voice_profile", "piper") ?: "piper"
+        val speed = prefs.getFloat("voice_speed", 1.0f).coerceIn(0.8f, 1.2f)
+        val pitch = prefs.getFloat("voice_pitch", 0.92f).coerceIn(0.75f, 1.15f)
+        if (profile == "piper" && offlineTts.isReady()) {
             Thread {
-                val spoken = runCatching { offlineTts.speak(message) }.isSuccess
-                if (!spoken) {
-                    mainHandler.post {
-                        if (ttsReady) tts?.speak(message, TextToSpeech.QUEUE_FLUSH, null, "jarvis-response")
-                    }
-                }
+                val spoken = runCatching { offlineTts.speak(message, speed) }.isSuccess
+                if (!spoken) mainHandler.post { speakWithSystemTts(message, speed, pitch) }
             }.start()
-        } else if (ttsReady) {
-            tts?.speak(message, TextToSpeech.QUEUE_FLUSH, null, "jarvis-response")
+        } else {
+            speakWithSystemTts(message, speed, pitch)
+        }
+    }
+
+    private fun speakWithSystemTts(message: String, speed: Float, pitch: Float) {
+        if (!ttsReady) return
+        tts?.let { engine ->
+            engine.setSpeechRate(speed)
+            engine.setPitch(pitch)
+            availableSystemVoices.firstOrNull { it.name == selectedSystemVoice }?.let { engine.voice = it }
+            engine.speak(message, TextToSpeech.QUEUE_FLUSH, null, "jarvis-response")
         }
     }
 
