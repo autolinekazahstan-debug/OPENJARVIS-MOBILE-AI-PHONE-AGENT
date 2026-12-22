@@ -782,7 +782,9 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         tts?.let { engine ->
             engine.setSpeechRate(speed)
             engine.setPitch(pitch)
-            availableSystemVoices.firstOrNull { it.name == selectedSystemVoice }?.let { engine.voice = it }
+            val expectedLanguage = if (assistantLanguage == "kk") "kk" else "ru"
+            availableSystemVoices.firstOrNull { it.name == selectedSystemVoice && it.locale.language == expectedLanguage }
+                ?.let { engine.voice = it }
             engine.speak(message, TextToSpeech.QUEUE_FLUSH, null, "jarvis-response")
         }
     }
