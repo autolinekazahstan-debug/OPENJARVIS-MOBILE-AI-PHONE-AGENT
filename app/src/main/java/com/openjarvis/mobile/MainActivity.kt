@@ -183,8 +183,11 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                                     OutlinedButton(
                                         onClick = {
                                             selectedSystemVoice = voice.name
-                                            getSharedPreferences("car_jarvis_settings", MODE_PRIVATE).edit().putString("system_voice_name", voice.name).apply()
-                                            statusText = "Выбран голос: " + voice.name
+                                            getSharedPreferences("car_jarvis_settings", MODE_PRIVATE).edit()
+                                                .putString("system_voice_name", voice.name)
+                                                .putString("voice_profile", "system")
+                                                .apply()
+                                            statusText = "Выбран голос Android: " + voice.name
                                         },
                                         modifier = Modifier.fillMaxWidth()
                                     ) { Text((if (selectedSystemVoice == voice.name) "✓ " else "") + voice.locale.displayName + " · " + voice.name) }
