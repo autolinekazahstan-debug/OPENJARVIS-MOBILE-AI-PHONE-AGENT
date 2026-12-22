@@ -204,8 +204,11 @@ class VoiceListeningService : Service() {
                 updateNotification("Активная сессия: команды без повторного обращения")
                 if (overlay.hasPermission()) overlay.show(if (isKazakh()) "Тыңдап тұрмын" else "Слушаю вас, сэр")
                 else updateNotification(if (isKazakh()) "Қалқымалы терезеге рұқсат беріңіз" else "Разреши отображение поверх других окон для плавающего окна")
-                playWakeChime()
-                speak(if (isKazakh()) "Тыңдап тұрмын, мырза" else "Слушаю вас, сэр")
+                JarvisWakeChime.play(this) {
+                    Thread {
+                        speak(if (isKazakh()) "Тыңдап тұрмын, мырза" else "Слушаю вас, сэр")
+                    }.start()
+                }
             }
             WakeWordSessionController.EventType.COMMAND_READY -> {
                 val command = event.command.orEmpty()
@@ -273,50 +276,6 @@ class VoiceListeningService : Service() {
         }
     }
 
-
-    /**
-     * Original two-note wake acknowledgement generated locally.
-     */
-    private fun playWakeChime() {
-        val prefs = getSharedPreferences("car_jarvis_settings", MODE_PRIVATE)
-        if (!prefs.getBoolean("wake_chime_enabled", true)) return
-        val sampleRate = 22050
-        val durationMs = 260
-        val sampleCount = sampleRate * durationMs / 1000
-        val samples = ShortArray(sampleCount)
-        for (i in samples.indices) {
-            val t = i.toDouble() / sampleRate
-            val frequency = if (t < 0.115) 660.0 else 880.0
-            val localT = if (t < 0.115) t else t - 0.115
-            val fadeIn = (localT / 0.012).coerceIn(0.0, 1.0)
-            val fadeOut = ((durationMs / 1000.0 - t) / 0.035).coerceIn(0.0, 1.0)
-            val envelope = minOf(fadeIn, fadeOut)
-            samples[i] = (kotlin.math.sin(2.0 * Math.PI * frequency * t) * Short.MAX_VALUE * 0.22 * envelope).toInt().toShort()
-        }
-        val attributes = android.media.AudioAttributes.Builder()
-            .setUsage(android.media.AudioAttributes.USAGE_ASSISTANCE_ACCESSIBILITY)
-            .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION)
-            .build()
-        val format = android.media.AudioFormat.Builder()
-            .setEncoding(android.media.AudioFormat.ENCODING_PCM_16BIT)
-            .setSampleRate(sampleRate)
-            .setChannelMask(android.media.AudioFormat.CHANNEL_OUT_MONO)
-            .build()
-        val track = android.media.AudioTrack.Builder()
-            .setAudioAttributes(attributes)
-            .setAudioFormat(format)
-            .setTransferMode(android.media.AudioTrack.MODE_STATIC)
-            .setBufferSizeInBytes(samples.size * 2)
-            .build()
-        try {
-            track.write(samples, 0, samples.size)
-            track.play()
-            android.os.SystemClock.sleep(durationMs.toLong() + 40L)
-        } finally {
-            runCatching { track.stop() }
-            track.release()
-        }
-    }
 
     private fun isKazakh(): Boolean =
         getSharedPreferences("car_jarvis_settings", MODE_PRIVATE).getString("assistant_language", "ru") == "kk"
