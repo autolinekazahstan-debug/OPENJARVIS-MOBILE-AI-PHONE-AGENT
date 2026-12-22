@@ -39,12 +39,13 @@ The current P0 implementation now includes:
 - Runtime enumeration of installed Russian/Kazakh Android TTS voices, with a persisted selected voice.
 - A speech preview action.
 - Persisted speech-rate and pitch controls; Piper uses speech rate, while Android TTS uses both rate and pitch.
-- A persisted wake-chime enable/disable switch. The original two-tone chime remains generated locally by the service.
+- A persisted wake-chime enable/disable switch and an in-app preview of the original two-tone signal.
+- Shared asynchronous chime playback, so the listening worker is not held by a fixed sleep; speech starts after playback completes, with a spoken fallback if the chime cannot be played.
 
 Still pending before P0 can be called complete:
-- A dedicated wake-chime preview and volume setting.
+- A wake-chime volume setting.
 - Automated tests for voice preference defaults/fallback behavior.
-- Better asynchronous wake-chime playback and explicit route handling.
+- Explicit communication-route handling and confirmation that a selected TTS voice remains installed.
 - A user-facing message when a previously selected Android voice disappears or becomes unavailable.
 
 ## Visual direction: JARVIS Cockpit
