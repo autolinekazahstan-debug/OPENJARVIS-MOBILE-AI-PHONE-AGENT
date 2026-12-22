@@ -134,6 +134,33 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                             if (assistantLanguage == "kk") "Қазақша жауап үшін құрылғыда қазақша TTS дауысы керек. Ескерту: қазіргі офлайн ASR моделі тек орыс тілін таниды; қазақша сөйлеуді тану моделі әлі қосылмаған." else "Выбери язык голосовых ответов. Встроенное офлайн-распознавание сейчас работает на русском языке.",
                             color = Color(0xFF9DB5CC), fontSize = 12.sp
                         )
+                        Spacer(Modifier.height(18.dp))
+                        Text("ГОЛОС ДЖАРВИСА", color = Color(0xFF75D7FF), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        val voiceProfile = getSharedPreferences("car_jarvis_settings", MODE_PRIVATE)
+                            .getString("voice_profile", "piper") ?: "piper"
+                        androidx.compose.foundation.layout.Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = {
+                                    getSharedPreferences("car_jarvis_settings", MODE_PRIVATE).edit().putString("voice_profile", "piper").apply()
+                                    statusText = "Выбран офлайн-голос JARVIS Classic"
+                                },
+                                modifier = Modifier.weight(1f)
+                            ) { Text(if (voiceProfile == "piper") "✓ PIPER OFFLINE" else "PIPER OFFLINE") }
+                            OutlinedButton(
+                                onClick = {
+                                    getSharedPreferences("car_jarvis_settings", MODE_PRIVATE).edit().putString("voice_profile", "system").apply()
+                                    statusText = "Выбран системный голос Android"
+                                },
+                                modifier = Modifier.weight(1f)
+                            ) { Text(if (voiceProfile == "system") "✓ ANDROID TTS" else "ANDROID TTS") }
+                        }
+                        Text(
+                            "Piper — локальный русский голос Denis. Android TTS использует установленный на устройстве голос. Точный голос из фильма не копируется.",
+                            color = Color(0xFF9DB5CC), fontSize = 12.sp
+                        )
                         Spacer(Modifier.height(22.dp))
                         Text("ГОЛОСОВОЕ УПРАВЛЕНИЕ БЕЗ КЛЮЧЕЙ", color = Color(0xFF75D7FF), fontSize = 12.sp)
                         Text(
