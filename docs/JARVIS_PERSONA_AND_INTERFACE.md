@@ -32,6 +32,21 @@ Voice controls:
 - Switching voice must not change the ASR model or command execution path.
 - If a selected voice is unavailable, fall back to the configured local Piper voice or report the fallback; never silently pretend the requested voice is active.
 
+## Implemented in the current feature branch
+
+The current P0 implementation now includes:
+- Piper offline and Android TTS profile selection.
+- Runtime enumeration of installed Russian/Kazakh Android TTS voices, with a persisted selected voice.
+- A speech preview action.
+- Persisted speech-rate and pitch controls; Piper uses speech rate, while Android TTS uses both rate and pitch.
+- A persisted wake-chime enable/disable switch. The original two-tone chime remains generated locally by the service.
+
+Still pending before P0 can be called complete:
+- A dedicated wake-chime preview and volume setting.
+- Automated tests for voice preference defaults/fallback behavior.
+- Better asynchronous wake-chime playback and explicit route handling.
+- A user-facing message when a previously selected Android voice disappears or becomes unavailable.
+
 ## Visual direction: JARVIS Cockpit
 
 Original visual language inspired by a high-end automotive HUD and a holographic assistant:
