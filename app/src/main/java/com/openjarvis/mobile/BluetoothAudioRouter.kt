@@ -41,8 +41,7 @@ class BluetoothAudioRouter(
         if (!started) return
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             val headset = audioManager.availableCommunicationDevices.firstOrNull {
-                it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
-                    it.type == AudioDeviceInfo.TYPE_BLE_HEADSET
+                BluetoothAudioDevicePolicy.isCommunicationHeadset(it.type)
             }
             if (headset == null) {
                 if (bluetoothRouteRequested) runCatching { audioManager.clearCommunicationDevice() }
@@ -112,8 +111,7 @@ class BluetoothAudioRouter(
     fun currentRouteDescription(): String =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             audioManager.communicationDevice?.let { device ->
-                if (device.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
-                    device.type == AudioDeviceInfo.TYPE_BLE_HEADSET) {
+                if (BluetoothAudioDevicePolicy.isCommunicationHeadset(device.type)) {
                     "Bluetooth-гарнитура · " + device.productName
                 } else "Микрофон телефона"
             } ?: "Микрофон телефона"
@@ -141,4 +139,11 @@ class BluetoothAudioRouter(
             audioManager.mode = originalMode
         }
     }
+}
+
+/** Keeps A2DP output-only devices out of microphone selection. */
+internal object BluetoothAudioDevicePolicy {
+    fun isCommunicationHeadset(type: Int): Boolean =
+        type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
+            type == AudioDeviceInfo.TYPE_BLE_HEADSET
 }
