@@ -228,7 +228,7 @@ class SherpaOfflineTts(context: Context) {
     }
 
     @Synchronized
-    fun speak(text: String, speed: Float = 1.0f) {
+    fun speak(text: String, speed: Float = 1.0f, bluetoothCommunication: Boolean = false) {
         if (text.isBlank() || !isReady()) return
         val engine = tts ?: createTts().also { tts = it }
         val voice = engine.lang().ifBlank { "ru-ru" }
@@ -246,22 +246,24 @@ class SherpaOfflineTts(context: Context) {
             phonemeCodepoints = phonemeCodepoints
         )
         val audio = engine.generateWithConfig(text = "", config = generationConfig)
+        val playbackRate = if (bluetoothCommunication) 16000 else audio.sampleRate
+        val playbackSamples = if (playbackRate == audio.sampleRate) audio.samples else resample(audio.samples, audio.sampleRate, playbackRate)
         val format = AudioFormat.Builder()
             .setEncoding(AudioFormat.ENCODING_PCM_FLOAT)
-            .setSampleRate(audio.sampleRate)
+            .setSampleRate(playbackRate)
             .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
             .build()
         val attributes = AudioAttributes.Builder()
-            .setUsage(AudioAttributes.USAGE_ASSISTANCE_ACCESSIBILITY)
+            .setUsage(if (bluetoothCommunication) AudioAttributes.USAGE_VOICE_COMMUNICATION else AudioAttributes.USAGE_ASSISTANCE_ACCESSIBILITY)
             .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
             .build()
         val minBufferBytes = AudioTrack.getMinBufferSize(
-            audio.sampleRate,
+            playbackRate,
             AudioFormat.CHANNEL_OUT_MONO,
             AudioFormat.ENCODING_PCM_FLOAT
         )
         check(minBufferBytes > 0) { "Устройство не поддерживает формат аудио для озвучивания" }
-        val bufferBytes = maxOf(minBufferBytes, audio.samples.size * 4)
+        val bufferBytes = maxOf(minBufferBytes, playbackSamples.size * 4)
         val track = AudioTrack.Builder()
             .setAudioAttributes(attributes)
             .setAudioFormat(format)
@@ -276,11 +278,11 @@ class SherpaOfflineTts(context: Context) {
         try {
             track.play()
             var offset = 0
-            while (offset < audio.samples.size) {
+            while (offset < playbackSamples.size) {
                 val written = track.write(
-                    audio.samples,
+                    playbackSamples,
                     offset,
-                    audio.samples.size - offset,
+                    playbackSamples.size - offset,
                     AudioTrack.WRITE_BLOCKING
                 )
                 if (written < 0) error("Ошибка воспроизведения синтезированной речи: $written")
@@ -291,6 +293,18 @@ class SherpaOfflineTts(context: Context) {
         } finally {
             track.release()
             if (activeTrack === track) activeTrack = null
+        }
+    }
+
+    private fun resample(input: FloatArray, sourceRate: Int, targetRate: Int): FloatArray {
+        if (input.isEmpty() || sourceRate == targetRate) return input
+        val outputSize = (input.size.toLong() * targetRate / sourceRate).toInt().coerceAtLeast(1)
+        return FloatArray(outputSize) { index ->
+            val sourcePosition = index.toDouble() * sourceRate / targetRate
+            val left = sourcePosition.toInt().coerceIn(0, input.lastIndex)
+            val right = (left + 1).coerceAtMost(input.lastIndex)
+            val fraction = (sourcePosition - left).toFloat()
+            input[left] * (1f - fraction) + input[right] * fraction
         }
     }
 
