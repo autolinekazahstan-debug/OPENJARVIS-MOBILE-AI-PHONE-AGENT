@@ -45,8 +45,13 @@ The current P0 implementation now includes:
 Still pending before P0 can be called complete:
 - A wake-chime volume setting.
 - Automated tests for voice preference defaults/fallback behavior.
-- Explicit communication-route handling and confirmation that a selected TTS voice remains installed.
 - A user-facing message when a previously selected Android voice disappears or becomes unavailable.
+
+## Bluetooth hands-free implementation status
+
+The feature branch now includes a dedicated audio-route manager. It listens for Android audio-device connect/disconnect callbacks, selects only Bluetooth SCO/HFP or BLE headset communication endpoints, and deliberately rejects A2DP-only playback devices as microphone sources. Android 12+ uses `AudioManager.setCommunicationDevice`; Android 7–11 uses the legacy SCO path with a bounded connection wait. On disconnect or service shutdown, the route request is released and the prior audio mode is restored.
+
+The microphone capture uses the communication audio source. The wake chime and Piper/system TTS switch to communication usage while a Bluetooth communication route is active; Piper/chime output is resampled to 16 kHz for headset compatibility. The foreground notification and wake overlay display the currently selected route or phone-microphone fallback. These code paths are automated-build candidates, not proof of physical headset behavior: real HFP/BLE microphone capture, OEM routing, reconnect behavior and background operation still require tests on actual devices.
 
 ## Visual direction: JARVIS Cockpit
 
@@ -74,12 +79,13 @@ Original visual language inspired by a high-end automotive HUD and a holographic
 - Add a sound asset for the original two-tone wake chime and play it before the spoken greeting.
 - Persist chime enabled/disabled and volume preferences.
 - Implement voice profile settings based on actual available TTS engines/voices; preview and persist the selected voice.
-- Route the wake chime and speech through Android's active communication/media route where supported.
+- Route the wake chime and speech through Android's active communication route when a headset microphone route is selected; retain the normal accessibility route otherwise.
 - Add unit tests for preference defaults, persistence mapping, and fallback selection.
 
 ### P1 — audio route and hands-free
-- Detect Bluetooth device connect/disconnect and inspect available input/output devices.
-- Add API-level appropriate communication routing (SCO/HFP where supported; modern communication-device APIs on newer Android).
+- Detect Bluetooth device connect/disconnect and inspect available communication endpoints.
+- Use SCO/HFP routing on Android 7–11 and `setCommunicationDevice` for HFP/BLE on Android 12+.
+- Reject A2DP-only output devices as microphone sources and expose the selected route/fallback status.
 - Do not steal audio focus or break music unnecessarily; release communication routing after speech where possible.
 - Test headset microphone and output independently on real head units and earbuds.
 
