@@ -215,7 +215,7 @@ class VoiceListeningService : Service() {
                 else updateNotification(if (isKazakh()) "Қалқымалы терезеге рұқсат беріңіз" else "Разреши отображение поверх других окон для плавающего окна")
                 val greeting = if (isKazakh()) "Тыңдап тұрмын, мырза" else "Слушаю вас, сэр"
                 runCatching {
-                    JarvisWakeChime.play(this) {
+                    JarvisWakeChime.play(this, bluetoothCommunication = audioRouter?.isBluetoothRouteActive() == true) {
                         Thread { speak(greeting) }.start()
                     }
                 }.onFailure {
@@ -241,19 +241,24 @@ class VoiceListeningService : Service() {
         speaking = true
         try {
             val kazakh = isKazakh()
+            val bluetoothCommunication = audioRouter?.isBluetoothRouteActive() == true
             val offline = tts
             val prefs = getSharedPreferences("car_jarvis_settings", MODE_PRIVATE)
             val selectedProfile = prefs.getString("voice_profile", "piper") ?: "piper"
             val speed = prefs.getFloat("voice_speed", 1.0f).coerceIn(0.8f, 1.2f)
             val pitch = prefs.getFloat("voice_pitch", 0.92f).coerceIn(0.75f, 1.15f)
             if (!kazakh && selectedProfile == "piper" && offline?.isReady() == true) {
-                offline.speak(text, speed)
+                offline.speak(text, speed, bluetoothCommunication)
             } else {
                 val system = systemTts
                 if (!systemTtsReady || system == null) {
                     updateNotification(if (kazakh) "Қазақша дауыс қолжетімсіз" else "Русский голос не готов. Загрузи офлайн-голос Piper в приложении")
                     return
                 }
+                system.setAudioAttributes(android.media.AudioAttributes.Builder()
+                    .setUsage(if (bluetoothCommunication) android.media.AudioAttributes.USAGE_VOICE_COMMUNICATION else android.media.AudioAttributes.USAGE_ASSISTANCE_ACCESSIBILITY)
+                    .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH)
+                    .build())
                 val localeResult = system.setLanguage(if (kazakh) java.util.Locale("kk", "KZ") else java.util.Locale("ru", "RU"))
                 val selectedVoiceName = prefs.getString("system_voice_name", "") ?: ""
                 val expectedLanguage = if (kazakh) "kk" else "ru"
