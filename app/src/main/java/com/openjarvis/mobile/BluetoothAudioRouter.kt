@@ -1,0 +1,137 @@
+package com.openjarvis.mobile
+
+import android.content.Context
+import android.media.AudioDeviceCallback
+import android.media.AudioDeviceInfo
+import android.media.AudioManager
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+
+/**
+ * Routes communication audio to a real Bluetooth HFP/BLE endpoint when Android exposes one.
+ * A2DP playback-only devices are never treated as microphones. Disconnects release the route.
+ */
+class BluetoothAudioRouter(
+    context: Context,
+    private val onRouteChanged: (String) -> Unit
+) {
+    private val appContext = context.applicationContext
+    private val audioManager = appContext.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var callback: AudioDeviceCallback? = null
+    private var originalMode: Int = AudioManager.MODE_NORMAL
+    @Volatile private var started = false
+    @Volatile private var bluetoothRouteRequested = false
+
+    fun start() {
+        if (started) return
+        started = true
+        originalMode = audioManager.mode
+        callback = object : AudioDeviceCallback() {
+            override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>) = refreshRoute()
+            override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>) = refreshRoute()
+        }
+        audioManager.registerAudioDeviceCallback(callback, mainHandler)
+        refreshRoute()
+    }
+
+    @Suppress("DEPRECATION")
+    private fun refreshRoute() {
+        if (!started) return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val headset = audioManager.availableCommunicationDevices.firstOrNull {
+                it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
+                    it.type == AudioDeviceInfo.TYPE_BLE_HEADSET
+            }
+            if (headset == null) {
+                if (bluetoothRouteRequested) runCatching { audioManager.clearCommunicationDevice() }
+                bluetoothRouteRequested = false
+                restoreModeIfOwned()
+                onRouteChanged("Микрофон телефона · Bluetooth-гарнитура не выбрана")
+                return
+            }
+            audioManager.mode = AudioManager.MODE_IN_COMMUNICATION
+            val selected = runCatching { audioManager.setCommunicationDevice(headset) }.getOrDefault(false)
+            bluetoothRouteRequested = selected
+            onRouteChanged(
+                if (selected) "Bluetooth-гарнитура · " + headset.productName
+                else "Bluetooth обнаружен, но маршрут не принят · резервный микрофон телефона"
+            )
+            return
+        }
+
+        val hasScoInput = audioManager.getDevices(AudioManager.GET_DEVICES_INPUTS)
+            .any { it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO }
+        if (!hasScoInput) {
+            if (bluetoothRouteRequested) runCatching { audioManager.stopBluetoothSco() }
+            bluetoothRouteRequested = false
+            restoreModeIfOwned()
+            onRouteChanged("Микрофон телефона · Bluetooth-микрофон недоступен")
+            return
+        }
+        audioManager.mode = AudioManager.MODE_IN_COMMUNICATION
+        runCatching { audioManager.startBluetoothSco() }
+        bluetoothRouteRequested = true
+        onRouteChanged("Bluetooth-гарнитура обнаружена · подключаю микрофон HFP")
+    }
+
+    fun awaitLegacySco(timeoutMs: Long = 5_000L): Boolean {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S || !bluetoothRouteRequested) {
+            return Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && bluetoothRouteRequested
+        }
+        val deadline = android.os.SystemClock.elapsedRealtime() + timeoutMs
+        while (started && android.os.SystemClock.elapsedRealtime() < deadline) {
+            if (audioManager.isBluetoothScoOn) {
+                onRouteChanged("Bluetooth-гарнитура · микрофон HFP активен")
+                return true
+            }
+            try {
+                Thread.sleep(100L)
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+                return false
+            }
+        }
+        if (started && !audioManager.isBluetoothScoOn) {
+            onRouteChanged("Bluetooth-микрофон не ответил · использую микрофон телефона")
+            runCatching { audioManager.stopBluetoothSco() }
+            bluetoothRouteRequested = false
+            restoreModeIfOwned()
+        }
+        return false
+    }
+
+    fun currentRouteDescription(): String =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            audioManager.communicationDevice?.let { device ->
+                if (device.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
+                    device.type == AudioDeviceInfo.TYPE_BLE_HEADSET) {
+                    "Bluetooth-гарнитура · " + device.productName
+                } else "Микрофон телефона"
+            } ?: "Микрофон телефона"
+        } else if (audioManager.isBluetoothScoOn) {
+            "Bluetooth-гарнитура · микрофон HFP активен"
+        } else "Микрофон телефона"
+
+    @Suppress("DEPRECATION")
+    fun stop() {
+        if (!started) return
+        started = false
+        callback?.let { runCatching { audioManager.unregisterAudioDeviceCallback(it) } }
+        callback = null
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            if (bluetoothRouteRequested) runCatching { audioManager.clearCommunicationDevice() }
+        } else if (bluetoothRouteRequested) {
+            runCatching { audioManager.stopBluetoothSco() }
+        }
+        bluetoothRouteRequested = false
+        restoreModeIfOwned()
+    }
+
+    private fun restoreModeIfOwned() {
+        if (audioManager.mode == AudioManager.MODE_IN_COMMUNICATION) {
+            audioManager.mode = originalMode
+        }
+    }
+}
