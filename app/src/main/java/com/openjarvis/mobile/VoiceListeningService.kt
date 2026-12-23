@@ -214,6 +214,8 @@ class VoiceListeningService : Service() {
                 if (overlay.hasPermission()) overlay.show((if (isKazakh()) "Тыңдап тұрмын" else "Слушаю вас, сэр") + " · " + (audioRouter?.currentRouteDescription() ?: "микрофон телефона"))
                 else updateNotification(if (isKazakh()) "Қалқымалы терезеге рұқсат беріңіз" else "Разреши отображение поверх других окон для плавающего окна")
                 val greeting = if (isKazakh()) "Тыңдап тұрмын, мырза" else "Слушаю вас, сэр"
+                // Ignore the assistant's own wake chime while it is playing.
+                speaking = true
                 runCatching {
                     JarvisWakeChime.play(this, bluetoothCommunication = audioRouter?.isBluetoothRouteActive() == true) {
                         Thread { speak(greeting) }.start()
