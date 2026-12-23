@@ -28,11 +28,12 @@ class BluetoothAudioRouter(
         if (started) return
         started = true
         originalMode = audioManager.mode
-        callback = object : AudioDeviceCallback() {
+        val deviceCallback = object : AudioDeviceCallback() {
             override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>) = refreshRoute()
             override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>) = refreshRoute()
         }
-        audioManager.registerAudioDeviceCallback(callback, mainHandler)
+        callback = deviceCallback
+        audioManager.registerAudioDeviceCallback(deviceCallback, mainHandler)
         refreshRoute()
     }
 
