@@ -61,13 +61,21 @@ class BluetoothAudioRouter(
             return
         }
 
-        val hasScoInput = audioManager.getDevices(AudioManager.GET_DEVICES_INPUTS)
-            .any { it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO }
-        if (!hasScoInput) {
+        val hasScoEndpoint = audioManager.getDevices(
+            AudioManager.GET_DEVICES_INPUTS or AudioManager.GET_DEVICES_OUTPUTS
+        ).any { it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO }
+        if (!hasScoEndpoint) {
             if (bluetoothRouteRequested) runCatching { audioManager.stopBluetoothSco() }
             bluetoothRouteRequested = false
             restoreModeIfOwned()
             onRouteChanged("Микрофон телефона · Bluetooth-микрофон недоступен")
+            return
+        }
+        if (bluetoothRouteRequested) {
+            onRouteChanged(
+                if (audioManager.isBluetoothScoOn) "Bluetooth-гарнитура · микрофон HFP активен"
+                else "Bluetooth-гарнитура обнаружена · подключаю микрофон HFP"
+            )
             return
         }
         audioManager.mode = AudioManager.MODE_IN_COMMUNICATION
