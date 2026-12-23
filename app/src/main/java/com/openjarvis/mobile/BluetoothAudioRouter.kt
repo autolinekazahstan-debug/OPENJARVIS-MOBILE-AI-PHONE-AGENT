@@ -7,6 +7,7 @@ import android.media.AudioManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Routes communication audio to a real Bluetooth HFP/BLE endpoint when Android exposes one.
@@ -23,6 +24,8 @@ class BluetoothAudioRouter(
     private var originalMode: Int = AudioManager.MODE_NORMAL
     @Volatile private var started = false
     @Volatile private var bluetoothRouteRequested = false
+    @Volatile private var initialRouteWaitConsumed = false
+    private val legacyWaitInProgress = AtomicBoolean(false)
 
     fun start() {
         if (started) return
@@ -73,19 +76,28 @@ class BluetoothAudioRouter(
             return
         }
         if (bluetoothRouteRequested) {
+            val active = audioManager.isBluetoothScoOn
             onRouteChanged(
-                if (audioManager.isBluetoothScoOn) "Bluetooth-гарнитура · микрофон HFP активен"
+                if (active) "Bluetooth-гарнитура · микрофон HFP активен"
                 else "Bluetooth-гарнитура обнаружена · подключаю микрофон HFP"
             )
+            if (!active && initialRouteWaitConsumed) startLegacyScoWait()
             return
         }
         audioManager.mode = AudioManager.MODE_IN_COMMUNICATION
         runCatching { audioManager.startBluetoothSco() }
         bluetoothRouteRequested = true
         onRouteChanged("Bluetooth-гарнитура обнаружена · подключаю микрофон HFP")
+        if (initialRouteWaitConsumed) startLegacyScoWait()
+    }
+
+    private fun startLegacyScoWait() {
+        if (legacyWaitInProgress.get()) return
+        Thread({ awaitLegacySco() }, "JarvisBluetoothScoWait").start()
     }
 
     fun awaitLegacySco(timeoutMs: Long = 5_000L): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) initialRouteWaitConsumed = true
         if (!bluetoothRouteRequested) return false
         val deadline = android.os.SystemClock.elapsedRealtime() + timeoutMs
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -125,6 +137,9 @@ class BluetoothAudioRouter(
             restoreModeIfOwned()
         }
         return false
+        } finally {
+            legacyWaitInProgress.set(false)
+        }
     }
 
     fun isBluetoothRouteActive(): Boolean =
