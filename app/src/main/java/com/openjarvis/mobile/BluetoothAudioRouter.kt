@@ -102,6 +102,13 @@ class BluetoothAudioRouter(
         return false
     }
 
+    fun isBluetoothRouteActive(): Boolean =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            audioManager.communicationDevice?.type in setOf(
+                AudioDeviceInfo.TYPE_BLUETOOTH_SCO, AudioDeviceInfo.TYPE_BLE_HEADSET
+            )
+        } else audioManager.isBluetoothScoOn
+
     fun currentRouteDescription(): String =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             audioManager.communicationDevice?.let { device ->
