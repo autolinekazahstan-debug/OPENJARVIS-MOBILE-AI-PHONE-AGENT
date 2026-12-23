@@ -42,6 +42,7 @@ class VoiceListeningService : Service() {
     private val running = AtomicBoolean(false)
     private var worker: Thread? = null
     private var recorder: AudioRecord? = null
+    private var audioRouter: BluetoothAudioRouter? = null
     private var vad: Vad? = null
     private var asr: SherpaOfflineAsr? = null
     private var tts: SherpaOfflineTts? = null
@@ -121,12 +122,20 @@ class VoiceListeningService : Service() {
                     provider = "cpu"
                 )
             )
+            audioRouter = BluetoothAudioRouter(this) { route ->
+                updateNotification("Голосовой режим · $route")
+            }.also { router ->
+                router.start()
+                // Legacy SCO negotiation is asynchronous; wait briefly before opening AudioRecord.
+                router.awaitLegacySco()
+            }
             val minBuffer = AudioRecord.getMinBufferSize(
                 SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT
             )
             check(minBuffer > 0) { "Устройство не поддерживает запись 16 кГц" }
             val audio = AudioRecord(
-                MediaRecorder.AudioSource.VOICE_RECOGNITION,
+                // VOICE_COMMUNICATION follows the active HFP/BLE communication route on supported devices.
+                MediaRecorder.AudioSource.VOICE_COMMUNICATION,
                 SAMPLE_RATE,
                 AudioFormat.CHANNEL_IN_MONO,
                 AudioFormat.ENCODING_PCM_16BIT,
@@ -140,7 +149,7 @@ class VoiceListeningService : Service() {
                 acquire()
             }
             audio.startRecording()
-            updateNotification("Слушаю слово «Джарвис»")
+            updateNotification("Слушаю слово «Джарвис» · ${audioRouter?.currentRouteDescription() ?: "микрофон телефона"}")
             val pcm = ShortArray(FRAME_SIZE)
             while (running.get()) {
                 var offset = 0
@@ -202,7 +211,7 @@ class VoiceListeningService : Service() {
         when (event.type) {
             WakeWordSessionController.EventType.WAKE_WORD_DETECTED -> {
                 updateNotification("Активная сессия: команды без повторного обращения")
-                if (overlay.hasPermission()) overlay.show(if (isKazakh()) "Тыңдап тұрмын" else "Слушаю вас, сэр")
+                if (overlay.hasPermission()) overlay.show((if (isKazakh()) "Тыңдап тұрмын" else "Слушаю вас, сэр") + " · " + (audioRouter?.currentRouteDescription() ?: "микрофон телефона"))
                 else updateNotification(if (isKazakh()) "Қалқымалы терезеге рұқсат беріңіз" else "Разреши отображение поверх других окон для плавающего окна")
                 val greeting = if (isKazakh()) "Тыңдап тұрмын, мырза" else "Слушаю вас, сэр"
                 runCatching {
@@ -568,6 +577,8 @@ class VoiceListeningService : Service() {
         runCatching { recorder?.stop() }
         recorder?.release()
         recorder = null
+        audioRouter?.stop()
+        audioRouter = null
         vad?.release()
         vad = null
         wakeLock?.let { if (it.isHeld) it.release() }
