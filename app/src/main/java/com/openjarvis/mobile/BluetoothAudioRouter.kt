@@ -54,6 +54,7 @@ class BluetoothAudioRouter(
             audioManager.mode = AudioManager.MODE_IN_COMMUNICATION
             val selected = runCatching { audioManager.setCommunicationDevice(headset) }.getOrDefault(false)
             bluetoothRouteRequested = selected
+            if (!selected) restoreModeIfOwned()
             onRouteChanged(
                 if (selected) "Bluetooth-гарнитура · " + headset.productName
                 else "Bluetooth обнаружен, но маршрут не принят · резервный микрофон телефона"
@@ -85,10 +86,26 @@ class BluetoothAudioRouter(
     }
 
     fun awaitLegacySco(timeoutMs: Long = 5_000L): Boolean {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S || !bluetoothRouteRequested) {
-            return Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && bluetoothRouteRequested
-        }
+        if (!bluetoothRouteRequested) return false
         val deadline = android.os.SystemClock.elapsedRealtime() + timeoutMs
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            while (started && android.os.SystemClock.elapsedRealtime() < deadline) {
+                if (isBluetoothRouteActive()) return true
+                try {
+                    Thread.sleep(100L)
+                } catch (_: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                    return false
+                }
+            }
+            if (started && !isBluetoothRouteActive()) {
+                onRouteChanged("Bluetooth-маршрут не активировался · использую микрофон телефона")
+                runCatching { audioManager.clearCommunicationDevice() }
+                bluetoothRouteRequested = false
+                restoreModeIfOwned()
+            }
+            return false
+        }
         while (started && android.os.SystemClock.elapsedRealtime() < deadline) {
             if (audioManager.isBluetoothScoOn) {
                 onRouteChanged("Bluetooth-гарнитура · микрофон HFP активен")
