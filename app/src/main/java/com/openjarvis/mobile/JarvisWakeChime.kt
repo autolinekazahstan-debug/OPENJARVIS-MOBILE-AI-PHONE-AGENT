@@ -10,14 +10,14 @@ import android.media.AudioTrack
  * Playback is asynchronous so the microphone/session worker is not blocked.
  */
 object JarvisWakeChime {
-    fun play(context: Context, respectPreference: Boolean = true, onComplete: (() -> Unit)? = null) {
+    fun play(context: Context, respectPreference: Boolean = true, bluetoothCommunication: Boolean = false, onComplete: (() -> Unit)? = null) {
         val prefs = context.getSharedPreferences("car_jarvis_settings", Context.MODE_PRIVATE)
         if (respectPreference && !prefs.getBoolean("wake_chime_enabled", true)) {
             onComplete?.invoke()
             return
         }
 
-        val sampleRate = 22050
+        val sampleRate = if (bluetoothCommunication) 16000 else 22050
         val durationMs = 260
         val samples = ShortArray(sampleRate * durationMs / 1000)
         for (i in samples.indices) {
@@ -32,7 +32,7 @@ object JarvisWakeChime {
         }
 
         val attributes = AudioAttributes.Builder()
-            .setUsage(AudioAttributes.USAGE_ASSISTANCE_ACCESSIBILITY)
+            .setUsage(if (bluetoothCommunication) AudioAttributes.USAGE_VOICE_COMMUNICATION else AudioAttributes.USAGE_ASSISTANCE_ACCESSIBILITY)
             .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
             .build()
         val format = AudioFormat.Builder()
