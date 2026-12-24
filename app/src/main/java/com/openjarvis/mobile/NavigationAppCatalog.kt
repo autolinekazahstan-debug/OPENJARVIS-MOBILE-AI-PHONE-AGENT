@@ -14,7 +14,7 @@ internal object NavigationAppCatalog {
         Option("yandex_navigator", "Яндекс Навигатор", listOf("ru.yandex.yandexnavi"), listOf("Яндекс Навигатор", "Yandex Navigator")),
         Option("2gis", "2ГИС", listOf("ru.dublgis.dgismobile"), listOf("2ГИС", "2GIS")),
         Option("navitel", "Navitel", listOf("com.navitel", "com.navitel.navigator", "com.navitel.navigation"), listOf("Navitel", "Navitel Navigator", "Навител", "Навител Навигатор")),
-        Option("maxi", "Maxi", emptyList(), listOf("Maxi", "Maxi Navigator", "Maxi Навигатор"))
+        Option("maps_me", "MAPS.ME", listOf("com.mapswithme.maps.pro"), listOf("MAPS.ME", "Maps.me", "MapsWithMe"))
     )
 
     fun get(id: String): Option = options.firstOrNull { it.id == id } ?: options.first()
