@@ -351,7 +351,7 @@ class VoiceListeningService : Service() {
             val speed = prefs.getFloat("voice_speed", 1.0f).coerceIn(0.8f, 1.2f)
             val pitch = prefs.getFloat("voice_pitch", 0.92f).coerceIn(0.75f, 1.15f)
             val kazakhOffline = kazakhTts
-            if (kazakh && kazakhOffline?.isReady() == true) {
+            if (kazakh && selectedProfile == "piper" && kazakhOffline?.isReady() == true) {
                 kazakhOffline.speak(text, speed, bluetoothCommunication)
             } else if (!kazakh && selectedProfile == "piper" && offline?.isReady() == true) {
                 offline?.speak(text, speed, bluetoothCommunication)
