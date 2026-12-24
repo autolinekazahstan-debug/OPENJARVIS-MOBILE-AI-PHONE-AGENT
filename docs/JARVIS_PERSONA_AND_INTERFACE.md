@@ -9,7 +9,7 @@ Build an original in-car assistant with a calm, precise, futuristic presence. Re
 - Russian-first, with Kazakh response mode retained.
 - Calm, clear, confident and concise.
 - Russian greeting: «Слушаю вас, сэр». Kazakh greeting: «Тыңдап тұрмын, мырза».
-- Wake sequence: original two-tone electronic chime («пунг-пунг») → spoken greeting → command capture.
+- Wake sequence: «Джарвис» → two distinct short electronic beeps («пип-пип») → spoken greeting → command capture. The two beeps confirm wake detection and finish before the greeting.
 - Confirm only actions that Android actually reports as successful. State limitations honestly.
 - Do not clone a film actor's performance or use unlicensed voice samples.
 
@@ -32,7 +32,7 @@ The following are present in the current branch and passed the latest automated 
 - Fallback handling when a previously selected Android voice is unavailable.
 - Bluetooth communication-route manager: Android 12+ communication-device selection, legacy SCO/HFP path on Android 7–11, and rejection of A2DP-only devices as microphone sources.
 - Communication-route status in the foreground notification and wake overlay.
-- Existing offline Russian ASR, Silero VAD, 3-minute command session and deterministic 37-command router are retained.
+- Offline Russian ASR, Silero VAD, four-minute command session and deterministic command router are retained.
 
 Latest automated validation for commit 6108e89e8dc0acb54baf635e3888ae04d695afe1:
 - Android Unit Tests: successful, workflow run 51648874919.
@@ -42,9 +42,16 @@ These results prove compilation, configured asset checks and JVM tests only. The
 
 ## Remaining work and acceptance gates
 
+### Command session timing
+- A wake phrase opens a four-minute command session; every recognized supported command refreshes the inactivity deadline.
+- During the session, accept commands without repeating «Джарвис».
+- Four minutes without a new supported command closes the session, hides the listening overlay and returns to wake-word standby.
+- Standby keeps the foreground microphone service active to hear «Джарвис»; it does not stop the microphone. The user can stop the service from its notification.
+- Unknown speech does not refresh the timer.
+
 ### P0 — real-world voice reliability (not yet accepted)
 - Test the always-on microphone loop on the actual target Android phone/head unit.
-- Verify wake phrase detection, chime timing, greeting, command capture and three-minute timeout/re-arm.
+- Verify wake phrase detection, chime timing, greeting, command capture and four-minute timeout/re-arm.
 - Confirm service recovery, notification controls, permission handling and behavior after screen-off/app switching.
 - Check false wakeups, missed wakeups, CPU load, heat and battery consumption.
 - Fix any reproducible device-specific defects before calling the voice loop complete.
