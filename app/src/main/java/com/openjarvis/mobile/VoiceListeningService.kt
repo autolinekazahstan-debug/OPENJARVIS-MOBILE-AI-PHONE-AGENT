@@ -99,7 +99,9 @@ class VoiceListeningService : Service() {
         try {
             overlay = JarvisOverlayController(applicationContext)
             asr = SherpaOfflineAsr(applicationContext)
-            tts = SherpaOfflineTts(applicationContext)
+            tts = SherpaOfflineTts(applicationContext).also { voice ->
+                runCatching { voice.installBundledModel() }
+            }
             kazakhTts = SherpaKazakhOfflineTts(applicationContext).also { voice ->
                 // A missing asset in a local development build must not stop Russian listening.
                 runCatching { voice.installBundledModel() }
