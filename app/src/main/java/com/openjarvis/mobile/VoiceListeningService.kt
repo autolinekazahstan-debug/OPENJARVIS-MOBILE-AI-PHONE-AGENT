@@ -45,6 +45,7 @@ class VoiceListeningService : Service() {
     private var audioRouter: BluetoothAudioRouter? = null
     private var vad: Vad? = null
     private var asr: SherpaOfflineAsr? = null
+    private var kazakhAsr: SherpaKazakhOfflineAsr? = null
     private var tts: SherpaOfflineTts? = null
     private var kazakhTts: SherpaKazakhOfflineTts? = null
     private var wakeController: WakeWordSessionController? = null
@@ -99,6 +100,9 @@ class VoiceListeningService : Service() {
         try {
             overlay = JarvisOverlayController(applicationContext)
             asr = SherpaOfflineAsr(applicationContext)
+            kazakhAsr = SherpaKazakhOfflineAsr(applicationContext).also { recognizer ->
+                runCatching { recognizer.installBundledModel() }
+            }
             tts = SherpaOfflineTts(applicationContext).also { voice ->
                 runCatching { voice.installBundledModel() }
             }
@@ -108,6 +112,12 @@ class VoiceListeningService : Service() {
             }
             if (asr?.isReady() != true) {
                 updateNotification("Встроенная русская модель не найдена. Переустанови приложение")
+                stopListening()
+                stopSelf()
+                return
+            }
+            if (isKazakh() && kazakhAsr?.isReady() != true) {
+                updateNotification("Казахская модель распознавания не найдена. Переустанови приложение")
                 stopListening()
                 stopSelf()
                 return
@@ -197,7 +207,8 @@ class VoiceListeningService : Service() {
     }
 
     private fun processUtterance(samples: FloatArray) {
-        val recognized = asr?.transcribe(samples)?.trim().orEmpty()
+        val recognized = (if (isKazakh()) kazakhAsr?.transcribe(samples) else asr?.transcribe(samples))
+            ?.trim().orEmpty()
         if (recognized.isBlank()) return
         if (VoiceCommandNormalizer.isGoodbye(recognized)) {
             // "Отдохни" ends only the active command session. Keep the foreground
@@ -643,6 +654,8 @@ class VoiceListeningService : Service() {
         wakeLock = null
         asr?.close()
         asr = null
+        kazakhAsr?.close()
+        kazakhAsr = null
         tts?.close()
         tts = null
         kazakhTts?.close()
