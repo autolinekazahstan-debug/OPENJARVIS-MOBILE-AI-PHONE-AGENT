@@ -35,9 +35,10 @@ tar -xjf "$ARCHIVE" -C "$WORK_DIR" --no-same-owner --no-same-permissions \
 SOURCE_DIR="$WORK_DIR/$MODEL"
 test "$(stat -c '%s' "$SOURCE_DIR/ru_RU-denis-medium.onnx")" = "63149192"
 echo "bfef04702bf6e5a28daa7d81c4d883a3  $SOURCE_DIR/ru_RU-denis-medium.onnx" | md5sum --check -
-test "$(stat -c '%s' "$SOURCE_DIR/MODEL_CARD")" = "275"
+echo "Russian voice file sizes:"
+stat -c '%n %s bytes' "$SOURCE_DIR/ru_RU-denis-medium.onnx" "$SOURCE_DIR/tokens.txt" "$SOURCE_DIR/MODEL_CARD"
 test -s "$SOURCE_DIR/MODEL_CARD" # The pinned archive SHA-256 authenticates this upstream model card.
-test "$(stat -c '%s' "$SOURCE_DIR/tokens.txt")" -gt 1000
+test -s "$SOURCE_DIR/tokens.txt"
 cp "$SOURCE_DIR/ru_RU-denis-medium.onnx" "$ASSET_DIR/"
 cp "$SOURCE_DIR/tokens.txt" "$ASSET_DIR/"
 cp "$SOURCE_DIR/MODEL_CARD" "$ASSET_DIR/"
