@@ -227,6 +227,45 @@ class SherpaOfflineTts(context: Context) {
         return license.contains("rdh base model", ignoreCase = true) && license.contains("CC0")
     }
 
+    /** Installs the checksum-verified Russian voice shipped as an APK asset. */
+    @Synchronized
+    fun installBundledModel(): Boolean {
+        if (isReady()) return true
+        val assetRoot = "models/tts/vits-piper-ru_RU-denis-medium"
+        val names = listOf("ru_RU-denis-medium.onnx", "tokens.txt", "MODEL_CARD")
+        val tempDir = java.io.File(modelDir.parentFile, modelDir.name + ".bundled-install")
+        val backupDir = java.io.File(modelDir.parentFile, modelDir.name + ".previous")
+        tempDir.deleteRecursively()
+        check(tempDir.mkdirs() || tempDir.isDirectory) { "Не удалось подготовить встроенный русский голос" }
+        try {
+            for (name in names) {
+                appContext.assets.open("$assetRoot/$name").use { input ->
+                    java.io.File(tempDir, name).outputStream().use { output -> input.copyTo(output) }
+                }
+            }
+            check(java.io.File(tempDir, "ru_RU-denis-medium.onnx").length() == 63_221_984L) {
+                "Встроенная модель русского голоса имеет неверный размер"
+            }
+            check(java.io.File(tempDir, "tokens.txt").length() > 1000L) { "Не найдены токены русского голоса" }
+            val card = java.io.File(tempDir, "MODEL_CARD").readText(Charsets.UTF_8)
+            check(card.contains("rdh base model", ignoreCase = true) && card.contains("CC0")) {
+                "Не подтверждена лицензия встроенного русского голоса"
+            }
+            modelDir.parentFile?.mkdirs()
+            backupDir.deleteRecursively()
+            if (modelDir.exists()) check(modelDir.renameTo(backupDir)) { "Не удалось сохранить предыдущую русскую модель" }
+            if (!tempDir.renameTo(modelDir)) {
+                if (backupDir.exists()) backupDir.renameTo(modelDir)
+                error("Не удалось установить встроенный русский голос")
+            }
+            backupDir.deleteRecursively()
+            return isReady()
+        } catch (error: Throwable) {
+            tempDir.deleteRecursively()
+            throw error
+        }
+    }
+
     @Synchronized
     fun speak(text: String, speed: Float = 1.0f, bluetoothCommunication: Boolean = false) {
         if (text.isBlank() || !isReady()) return
