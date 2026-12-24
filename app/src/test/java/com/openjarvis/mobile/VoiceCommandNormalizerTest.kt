@@ -8,6 +8,8 @@ class VoiceCommandNormalizerTest {
     fun goodbyePhraseIsRecognizedOnlyAsAStandalonePhrase() {
         assertEquals(true, VoiceCommandNormalizer.isGoodbye("Пока, Джарвис!"))
         assertEquals(true, VoiceCommandNormalizer.isGoodbye("До свидания, Джарвис"))
+        assertEquals(true, VoiceCommandNormalizer.isGoodbye("До свидания, сэр"))
+        assertEquals(true, VoiceCommandNormalizer.isGoodbye("До свидания, сер"))
         assertEquals(true, VoiceCommandNormalizer.isGoodbye("Джарвис, отдохни"))
         assertEquals(true, VoiceCommandNormalizer.isGoodbye("Отдохни, Джарвис"))
         assertEquals(true, VoiceCommandNormalizer.isGoodbye("Отдохни"))
