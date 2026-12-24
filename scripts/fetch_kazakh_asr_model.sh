@@ -15,6 +15,7 @@ echo "Downloading official multilingual Whisper-tiny ONNX model for offline Kaza
 curl --fail --location --retry 3 --retry-delay 2 --output "$ARCHIVE" "$URL"
 test "$(stat -c '%s' "$ARCHIVE")" = "116204861"
 bzip2 -t "$ARCHIVE"
+tar -tjf "$ARCHIVE" > "$WORK_DIR/archive.list"
 
 # Verify against the checksum manifest published with the official Sherpa-ONNX model release.
 curl --fail --location --retry 3 --retry-delay 2 --output "$WORK_DIR/checksum.txt" "$CHECKSUM_URL"
@@ -22,10 +23,10 @@ grep -E "[[:space:]]$MODEL\.tar\.bz2$" "$WORK_DIR/checksum.txt" > "$WORK_DIR/mod
 test "$(wc -l < "$WORK_DIR/model-checksum.txt")" -eq 1
 (cd "$WORK_DIR" && sha256sum --check model-checksum.txt)
 
-ROOT="$(tar -tjf "$ARCHIVE" | head -n 1 | cut -d/ -f1)"
+ROOT="$(head -n 1 "$WORK_DIR/archive.list" | cut -d/ -f1)"
 test -n "$ROOT"
 for FILE in tiny-encoder.int8.onnx tiny-decoder.int8.onnx tiny-tokens.txt; do
-  tar -tjf "$ARCHIVE" | grep -Fx "$ROOT/$FILE" >/dev/null
+  grep -Fx "$ROOT/$FILE" "$WORK_DIR/archive.list" >/dev/null
 done
 
 tar -xjf "$ARCHIVE" -C "$WORK_DIR" --no-same-owner --no-same-permissions "$ROOT/tiny-encoder.int8.onnx" "$ROOT/tiny-decoder.int8.onnx" "$ROOT/tiny-tokens.txt"
