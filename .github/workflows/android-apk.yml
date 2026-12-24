@@ -88,6 +88,9 @@ jobs:
       - name: Bundle Russian offline speech recognition into APK
         run: bash scripts/fetch_russian_asr_model.sh
 
+      - name: Bundle Kazakh offline voice into APK
+        run: bash scripts/fetch_kazakh_tts_model.sh
+
       - name: Run JVM unit tests
         run: gradle --no-daemon testDebugUnitTest
 
