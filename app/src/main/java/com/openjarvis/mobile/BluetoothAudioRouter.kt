@@ -21,6 +21,7 @@ class BluetoothAudioRouter(
     private val audioManager = appContext.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     private val mainHandler = Handler(Looper.getMainLooper())
     private var callback: AudioDeviceCallback? = null
+    private var playbackCallback: AudioManager.AudioPlaybackCallback? = null
     private var originalMode: Int = AudioManager.MODE_NORMAL
     @Volatile private var started = false
     @Volatile private var bluetoothRouteRequested = false
@@ -37,12 +38,29 @@ class BluetoothAudioRouter(
         }
         callback = deviceCallback
         audioManager.registerAudioDeviceCallback(deviceCallback, mainHandler)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val mediaCallback = object : AudioManager.AudioPlaybackCallback() {
+                override fun onPlaybackConfigChanged(configs: MutableList<android.media.AudioPlaybackConfiguration>) {
+                    refreshRoute()
+                }
+            }
+            playbackCallback = mediaCallback
+            audioManager.registerAudioPlaybackCallback(mediaCallback, mainHandler)
+        }
         refreshRoute()
     }
 
     @Suppress("DEPRECATION")
     private fun refreshRoute() {
         if (!started) return
+        // Classic Bluetooth cannot keep A2DP stereo output and HFP microphone active
+        // at the same time. Prefer stereo music while a media session is playing;
+        // capture commands from the phone mic until playback stops.
+        if (isMediaPlaybackActive()) {
+            releaseBluetoothCommunicationRoute()
+            publishRoute("Стерео Bluetooth · во время музыки использую микрофон телефона")
+            return
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             val headset = audioManager.availableCommunicationDevices.firstOrNull {
                 BluetoothAudioDevicePolicy.isCommunicationHeadset(it.type)
@@ -58,7 +76,7 @@ class BluetoothAudioRouter(
             val selected = runCatching { audioManager.setCommunicationDevice(headset) }.getOrDefault(false)
             bluetoothRouteRequested = selected
             if (!selected) restoreModeIfOwned()
-            onRouteChanged(
+            publishRoute(
                 if (selected) "Bluetooth-гарнитура · " + headset.productName
                 else "Bluetooth обнаружен, но маршрут не принят · резервный микрофон телефона"
             )
@@ -72,12 +90,12 @@ class BluetoothAudioRouter(
             if (bluetoothRouteRequested) runCatching { audioManager.stopBluetoothSco() }
             bluetoothRouteRequested = false
             restoreModeIfOwned()
-            onRouteChanged("Микрофон телефона · Bluetooth-микрофон недоступен")
+            publishRoute("Микрофон телефона · Bluetooth-микрофон недоступен")
             return
         }
         if (bluetoothRouteRequested) {
             val active = audioManager.isBluetoothScoOn
-            onRouteChanged(
+            publishRoute(
                 if (active) "Bluetooth-гарнитура · микрофон HFP активен"
                 else "Bluetooth-гарнитура обнаружена · подключаю микрофон HFP"
             )
@@ -87,7 +105,7 @@ class BluetoothAudioRouter(
         audioManager.mode = AudioManager.MODE_IN_COMMUNICATION
         runCatching { audioManager.startBluetoothSco() }
         bluetoothRouteRequested = true
-        onRouteChanged("Bluetooth-гарнитура обнаружена · подключаю микрофон HFP")
+        publishRoute("Bluetooth-гарнитура обнаружена · подключаю микрофон HFP")
         if (initialRouteWaitConsumed) startLegacyScoWait()
     }
 
@@ -112,7 +130,7 @@ class BluetoothAudioRouter(
                 }
             }
             if (started && !isBluetoothRouteActive()) {
-                onRouteChanged("Bluetooth-маршрут не активировался · использую микрофон телефона")
+                publishRoute("Bluetooth-маршрут не активировался · использую микрофон телефона")
                 runCatching { audioManager.clearCommunicationDevice() }
                 bluetoothRouteRequested = false
                 restoreModeIfOwned()
@@ -124,7 +142,7 @@ class BluetoothAudioRouter(
         try {
             while (started && android.os.SystemClock.elapsedRealtime() < deadline) {
                 if (audioManager.isBluetoothScoOn) {
-                    onRouteChanged("Bluetooth-гарнитура · микрофон HFP активен")
+                    publishRoute("Bluetooth-гарнитура · микрофон HFP активен")
                     return true
                 }
                 try {
@@ -135,7 +153,7 @@ class BluetoothAudioRouter(
                 }
             }
             if (started && !audioManager.isBluetoothScoOn) {
-                onRouteChanged("Bluetooth-микрофон не ответил · использую микрофон телефона")
+                publishRoute("Bluetooth-микрофон не ответил · использую микрофон телефона")
                 runCatching { audioManager.stopBluetoothSco() }
                 bluetoothRouteRequested = false
                 restoreModeIfOwned()
@@ -145,6 +163,37 @@ class BluetoothAudioRouter(
             legacyWaitInProgress.set(false)
         }
     }
+
+    private fun isMediaPlaybackActive(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false
+        return runCatching {
+            audioManager.activePlaybackConfigurations.any {
+                it.audioAttributes.usage == android.media.AudioAttributes.USAGE_MEDIA
+            }
+        }.getOrDefault(false)
+    }
+
+    @Suppress("DEPRECATION")
+    private fun releaseBluetoothCommunicationRoute() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            if (bluetoothRouteRequested) runCatching { audioManager.clearCommunicationDevice() }
+        } else if (bluetoothRouteRequested) {
+            runCatching { audioManager.stopBluetoothSco() }
+        }
+        bluetoothRouteRequested = false
+        restoreModeIfOwned()
+    }
+
+    private fun publishRoute(message: String) {
+        onRouteChanged(message)
+    }
+
+    fun hasBluetoothHeadsetInput(): Boolean =
+        audioManager.getDevices(AudioManager.GET_DEVICES_INPUTS).any {
+            it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
+                (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                    it.type == AudioDeviceInfo.TYPE_BLE_HEADSET)
+        }
 
     /** Returns the actual input endpoint when Android exposes a Bluetooth headset mic. */
     fun preferredBluetoothInput(): AudioDeviceInfo? {
@@ -182,6 +231,10 @@ class BluetoothAudioRouter(
         started = false
         callback?.let { runCatching { audioManager.unregisterAudioDeviceCallback(it) } }
         callback = null
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            playbackCallback?.let { runCatching { audioManager.unregisterAudioPlaybackCallback(it) } }
+        }
+        playbackCallback = null
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             if (bluetoothRouteRequested) runCatching { audioManager.clearCommunicationDevice() }
         } else if (bluetoothRouteRequested) {
