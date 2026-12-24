@@ -54,7 +54,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private var heardText by mutableStateOf("Нажми кнопку и произнеси команду.")
     private var typedCommand by mutableStateOf("")
     private var statusText by mutableStateOf("Готов к работе")
-    private var modelInstallBusy by mutableStateOf(false)
+    private var modelInstallBusy by mutableStateOf(true)
     private var modelInstallStatus by mutableStateOf("Офлайн-модели ещё не загружены")
     private var showCommandList by mutableStateOf(false)
     private var assistantLanguage by mutableStateOf("ru")
@@ -360,6 +360,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
     private fun prepareBundledAsr() {
         if (offlineAsr.isReady() && offlineTts.isReady() && offlineKazakhTts.isReady()) {
+            modelInstallBusy = false
             modelInstallStatus = offlineModelsStatus()
             return
         }
@@ -420,6 +421,10 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     }
 
     private fun startWakeWordService() {
+        if (modelInstallBusy) {
+            respond("Подготавливаю встроенные голосовые модели. Подожди завершения первой установки.")
+            return
+        }
         if (android.os.Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(this)) {
             statusText = "Разреши CAR JARVIS VOICE показывать небольшое окно поверх приложений"
             runCatching {
