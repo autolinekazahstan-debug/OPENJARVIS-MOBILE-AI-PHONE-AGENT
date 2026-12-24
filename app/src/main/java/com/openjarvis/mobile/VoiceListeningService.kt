@@ -258,7 +258,9 @@ class VoiceListeningService : Service() {
     private fun processUtterance(samples: FloatArray) {
         val recognized = (if (isKazakh()) kazakhAsr?.transcribe(samples) else asr?.transcribe(samples))
             ?.trim().orEmpty()
-        if (recognized.isBlank()) return
+        // A stop request may arrive while native offline recognition is running.
+        // Never execute a command after the foreground service has been stopped.
+        if (!running.get() || recognized.isBlank()) return
         if (VoiceCommandNormalizer.isGoodbye(recognized)) {
             // "Отдохни" ends only the active command session. Keep the foreground
             // microphone service, AudioRecord, VAD and ASR alive so the wake phrase
