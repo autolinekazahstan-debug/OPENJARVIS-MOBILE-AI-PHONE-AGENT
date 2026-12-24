@@ -69,6 +69,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private var ttsReady = false
     private val offlineAsr by lazy { SherpaOfflineAsr(applicationContext) }
     private val offlineTts by lazy { SherpaOfflineTts(applicationContext) }
+    private val offlineKazakhTts by lazy { SherpaKazakhOfflineTts(applicationContext) }
 
     private val micPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -147,7 +148,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                         }
                         Spacer(Modifier.height(10.dp))
                         Text(
-                            if (assistantLanguage == "kk") "Қазақша жауап үшін құрылғыда қазақша TTS дауысы керек. Ескерту: қазіргі офлайн ASR моделі тек орыс тілін таниды; қазақша сөйлеуді тану моделі әлі қосылмаған." else "Выбери язык голосовых ответов. Встроенное офлайн-распознавание сейчас работает на русском языке.",
+                            if (assistantLanguage == "kk") "Қазақша жауаптар үшін APK құрамындағы офлайн дауыс қолданылады. Қазіргі офлайн ASR моделі әзірге тек орыс тілін таниды." else "Выбери язык голосовых ответов. Русское офлайн-распознавание уже встроено; казахское распознавание пока не подключено.",
                             color = Color(0xFFA7C5C8), fontSize = 12.sp
                         )
                         Spacer(Modifier.height(18.dp))
@@ -190,7 +191,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                             ) { Text(if (voiceProfile == "system") "✓ ANDROID TTS" else "ANDROID TTS") }
                         }
                         Text(
-                            "Piper — локальный русский голос Denis. Android TTS позволяет выбрать один из голосов, уже установленных на устройстве. Точный голос из фильма не копируется.",
+                            "Piper Denis — локальный русский голос. Для казахского ответа используется встроенный офлайн-голос Iseke. Android TTS остаётся резервным вариантом.",
                             color = Color(0xFFA7C5C8), fontSize = 12.sp
                         )
                         Spacer(Modifier.height(12.dp))
@@ -364,24 +365,27 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
     private fun offlineModelsStatus(): String {
         val asr = if (offlineAsr.isReady()) "русское распознавание встроено и готово" else "встроенная русская модель ещё готовится"
-        val tts = if (offlineTts.isReady()) "голос Piper готов" else "ответ системным голосом Android"
-        return "$asr • $tts"
+        val tts = if (offlineTts.isReady()) "русский офлайн-голос Piper готов" else "русский ответ системным голосом Android"
+        val kazakh = if (offlineKazakhTts.isReady()) "казахский офлайн-голос готов" else "казахская модель голоса не установлена"
+        return "$asr • $tts • $kazakh"
     }
 
     private fun prepareBundledAsr() {
-        if (offlineAsr.isReady()) {
+        if (offlineAsr.isReady() && offlineKazakhTts.isReady()) {
             modelInstallStatus = offlineModelsStatus()
             return
         }
         modelInstallBusy = true
         Thread {
-            val result = runCatching { offlineAsr.installBundledModel() }
+            val asrResult = runCatching { offlineAsr.installBundledModel() }
+            val kazakhResult = runCatching { offlineKazakhTts.installBundledModel() }
             mainHandler.post {
                 modelInstallBusy = false
-                modelInstallStatus = result.fold(
-                    onSuccess = { if (it) offlineModelsStatus() else "Не удалось подготовить встроенную русскую модель" },
-                    onFailure = { "Ошибка подготовки встроенной модели: ${it.message ?: "неизвестная ошибка"}" }
-                )
+                modelInstallStatus = when {
+                    asrResult.getOrDefault(false) && kazakhResult.getOrDefault(false) -> offlineModelsStatus()
+                    asrResult.getOrDefault(false) -> "Русское распознавание готово. Казахская модель голоса не найдена в APK."
+                    else -> "Ошибка подготовки моделей: ${asrResult.exceptionOrNull()?.message ?: "русская модель недоступна"}"
+                }
             }
         }.start()
     }
@@ -844,7 +848,12 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         val profile = prefs.getString("voice_profile", "piper") ?: "piper"
         val speed = prefs.getFloat("voice_speed", 1.0f).coerceIn(0.8f, 1.2f)
         val pitch = prefs.getFloat("voice_pitch", 0.92f).coerceIn(0.75f, 1.15f)
-        if (assistantLanguage != "kk" && profile == "piper" && offlineTts.isReady()) {
+        if (assistantLanguage == "kk" && offlineKazakhTts.isReady()) {
+            Thread {
+                val spoken = runCatching { offlineKazakhTts.speak(message, speed) }.isSuccess
+                if (!spoken) mainHandler.post { speakWithSystemTts(message, speed, pitch) }
+            }.start()
+        } else if (assistantLanguage != "kk" && profile == "piper" && offlineTts.isReady()) {
             Thread {
                 val spoken = runCatching { offlineTts.speak(message, speed) }.isSuccess
                 if (!spoken) mainHandler.post { speakWithSystemTts(message, speed, pitch) }
@@ -871,6 +880,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     override fun onDestroy() {
         offlineAsr.close()
         offlineTts.close()
+        offlineKazakhTts.close()
         tts?.stop()
         tts?.shutdown()
         super.onDestroy()
