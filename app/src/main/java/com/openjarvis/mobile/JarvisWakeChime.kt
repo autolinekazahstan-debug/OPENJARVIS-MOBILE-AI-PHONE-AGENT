@@ -1,6 +1,8 @@
 package com.openjarvis.mobile
 
 import android.content.Context
+import android.os.Handler
+import android.os.HandlerThread
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
@@ -19,7 +21,7 @@ object JarvisWakeChime {
         }
         val volume = WakeChimeVolumePolicy.normalize(prefs.getFloat("wake_chime_volume", 0.7f))
 
-        val sampleRate = if (bluetoothCommunication) 16000 else 22050
+        val sampleRate = 22050
         val beepDurationSeconds = 0.105
         val gapSeconds = 0.075
         val secondBeepStart = beepDurationSeconds + gapSeconds
@@ -40,7 +42,7 @@ object JarvisWakeChime {
         }
 
         val attributes = AudioAttributes.Builder()
-            .setUsage(if (bluetoothCommunication) AudioAttributes.USAGE_VOICE_COMMUNICATION else AudioAttributes.USAGE_ASSISTANCE_ACCESSIBILITY)
+            .setUsage(AudioAttributes.USAGE_MEDIA)
             .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
             .build()
         val format = AudioFormat.Builder()
@@ -55,12 +57,15 @@ object JarvisWakeChime {
             .setBufferSizeInBytes(samples.size * 2)
             .build()
 
+        val callbackThread = HandlerThread("JarvisWakeChime").apply { start() }
+        val callbackHandler = Handler(callbackThread.looper)
         var completed = false
         fun finish() {
             if (completed) return
             completed = true
             runCatching { track.stop() }
             track.release()
+            callbackThread.quitSafely()
             onComplete?.invoke()
         }
 
@@ -70,7 +75,7 @@ object JarvisWakeChime {
             track.setPlaybackPositionUpdateListener(object : AudioTrack.OnPlaybackPositionUpdateListener {
                 override fun onMarkerReached(player: AudioTrack) = finish()
                 override fun onPeriodicNotification(player: AudioTrack) = Unit
-            })
+            }, callbackHandler)
             check(track.setNotificationMarkerPosition(samples.size) == AudioTrack.SUCCESS) {
                 "Не удалось установить маркер завершения сигнала"
             }
