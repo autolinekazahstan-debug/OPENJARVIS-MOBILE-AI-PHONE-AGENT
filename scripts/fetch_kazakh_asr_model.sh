@@ -13,9 +13,8 @@ mkdir -p "$WORK_DIR" "$ASSET_DIR"
 echo "Downloading official multilingual Whisper-tiny ONNX model for offline Kazakh ASR..."
 curl --fail --location --retry 3 --retry-delay 2 --output "$ARCHIVE" "$URL"
 test "$(stat -c '%s' "$ARCHIVE")" = "116204861"
+echo "c46116994e539aa165266d96b325252728429c12535eb9d8b6a2b10f129e66b1  $ARCHIVE" | sha256sum --check -
 bzip2 -t "$ARCHIVE"
-echo "Downloaded Whisper archive SHA-256:"
-sha256sum "$ARCHIVE"
 tar -tjf "$ARCHIVE" > "$WORK_DIR/archive.list"
 
 # Resolve the three required model paths from the actual archive listing.
