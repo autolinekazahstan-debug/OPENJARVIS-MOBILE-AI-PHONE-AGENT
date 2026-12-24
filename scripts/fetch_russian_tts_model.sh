@@ -19,9 +19,10 @@ curl --fail --location --retry 3 --retry-delay 2 --output "$ARCHIVE" "$URL"
 }
 echo "$EXPECTED_ARCHIVE_SHA256  $ARCHIVE" | sha256sum --check -
 bzip2 -t "$ARCHIVE"
+tar -tjf "$ARCHIVE" > "$WORK_DIR/archive.list"
 
 for FILE in "$MODEL/ru_RU-denis-medium.onnx" "$MODEL/tokens.txt" "$MODEL/MODEL_CARD"; do
-  tar -tjf "$ARCHIVE" | grep -Fx "$FILE" >/dev/null
+  grep -Fx "$FILE" "$WORK_DIR/archive.list" >/dev/null
 done
 tar -xjf "$ARCHIVE" -C "$WORK_DIR" --no-same-owner --no-same-permissions \
   "$MODEL/ru_RU-denis-medium.onnx" "$MODEL/tokens.txt" "$MODEL/MODEL_CARD"
