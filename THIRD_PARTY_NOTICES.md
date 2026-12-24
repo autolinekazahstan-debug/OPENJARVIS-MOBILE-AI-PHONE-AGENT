@@ -21,3 +21,15 @@ OpenJarvis Mobile uses or plans to use the following independently licensed comp
 
 ## Other models
 - The Russian ASR model and Silero VAD retain their own upstream license terms. See `ENGINE_SELECTION.md` for the selected model identities and sources.
+
+## Kazakh offline ASR model
+- Model package: `sherpa-onnx-whisper-tiny` multilingual ONNX export from the official sherpa-onnx ASR model release.
+- Underlying Whisper model: OpenAI Whisper, MIT license; model files are distributed by the sherpa-onnx project for use with its runtime. Preserve upstream model/runtime notices when redistributing.
+- The decoder is configured with language `kk` and task `transcribe`. This is the multilingual base model, not the separately fine-tuned Kazakh-only `akuzdeuov/whisper-base.kk` checkpoint.
+- Sources: https://github.com/openai/whisper and https://github.com/k2-fsa/sherpa-onnx/releases/tag/asr-models.
+
+## Kazakh Piper voice
+- Model: `vits-piper-kk_KZ-iseke-x_low`.
+- Source: official sherpa-onnx TTS model release.
+- Model terms and upstream voice metadata must be retained with the packaged model; the engine/runtime license does not replace the model's own terms.
+- Source: https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models.
