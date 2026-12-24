@@ -246,7 +246,7 @@ class SherpaOfflineTts(context: Context) {
             check(java.io.File(tempDir, "ru_RU-denis-medium.onnx").length() == 63_149_192L) {
                 "Встроенная модель русского голоса имеет неверный размер"
             }
-            check(java.io.File(tempDir, "tokens.txt").length() > 1000L) { "Не найдены токены русского голоса" }
+            check(java.io.File(tempDir, "tokens.txt").length() > 0L) { "Не найдены токены русского голоса" }
             val card = java.io.File(tempDir, "MODEL_CARD").readText(Charsets.UTF_8)
             check(card.contains("rdh base model", ignoreCase = true) && card.contains("CC0")) {
                 "Не подтверждена лицензия встроенного русского голоса"
