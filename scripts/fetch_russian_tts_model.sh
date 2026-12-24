@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+set -x
 
 MODEL="vits-piper-ru_RU-denis-medium"
 WORK_DIR="/tmp/car-jarvis-russian-tts"
