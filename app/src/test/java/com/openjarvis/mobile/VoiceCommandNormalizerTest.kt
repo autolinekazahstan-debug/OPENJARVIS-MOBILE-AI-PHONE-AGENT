@@ -242,3 +242,15 @@ class OttPlayerChannelVoiceCommandsTest {
         assertEquals(VoiceCommandAction.PREVIOUS_CHANNEL, VoiceCommandRouter.resolve(VoiceCommandNormalizer.normalize("Предыдущий телеканал")))
     }
 }
+
+
+class NavigationAppCatalogTest {
+    @Test
+    fun navigationOptionsContainTheFiveRequestedAppsIncludingMapsMe() {
+        assertEquals(
+            listOf("Google Карты", "Яндекс Навигатор", "2ГИС", "Navitel", "MAPS.ME"),
+            NavigationAppCatalog.options.map { it.label }
+        )
+        assertEquals("com.mapswithme.maps.pro", NavigationAppCatalog.get("maps_me").packageNames.single())
+    }
+}
