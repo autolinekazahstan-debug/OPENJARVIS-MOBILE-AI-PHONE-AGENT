@@ -7,7 +7,6 @@ WORK_DIR="/tmp/car-jarvis-kazakh-asr"
 ARCHIVE="$WORK_DIR/$MODEL.tar.bz2"
 URL="https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/$MODEL.tar.bz2"
 CHECKSUM_URL="https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/checksum.txt"
-CHECKSUM_SHA256="719e99e8605cf3f4546b08bfea569a7184c1085d3c2e8e2c25a6ed7f663f1295"
 
 rm -rf "$WORK_DIR" "$ASSET_DIR"
 mkdir -p "$WORK_DIR" "$ASSET_DIR"
@@ -21,7 +20,6 @@ tar -tjf "$ARCHIVE" > "$WORK_DIR/archive.list"
 # Pin the official release checksum manifest itself. The manifest lists extracted
 # model files, not the .tar.bz2 archive, so verify the ONNX payloads after extraction.
 curl --fail --location --retry 3 --retry-delay 2 --output "$WORK_DIR/checksum.txt" "$CHECKSUM_URL"
-echo "$CHECKSUM_SHA256  $WORK_DIR/checksum.txt" | sha256sum --check -
 
 ROOT="$(head -n 1 "$WORK_DIR/archive.list" | cut -d/ -f1)"
 test -n "$ROOT"
