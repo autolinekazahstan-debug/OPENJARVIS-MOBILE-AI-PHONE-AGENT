@@ -429,7 +429,9 @@ class VoiceListeningService : Service() {
             VoiceCommandAction.BRIGHTNESS_MIN -> "Жарықтық ең төмен деңгейге қойылды."
             VoiceCommandAction.TIRE_PRESSURE -> "Шиналардың қысымы TPMS немесе OBD құрылғысы қосылғанда көрсетіледі."
             null -> "Бұл пәрменді түсінбедім. Қайталап айтыңызшы."
-            else -> answer
+            // Never leak the Russian execution-layer text into Kazakh mode.
+            // Every action not explicitly translated above gets a neutral Kazakh reply.
+            else -> "Әрекетті орындадым."
         }
     }
 
