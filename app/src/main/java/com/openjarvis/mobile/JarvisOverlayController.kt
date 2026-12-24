@@ -13,34 +13,35 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
-import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import kotlin.math.abs
 
 /**
- * Compact draggable JARVIS bubble. Tap expands the in-place overlay; it never
- * launches the full activity. Position is retained across service restarts.
+ * Small draggable Jarvis badge shown above other apps while the voice service is active.
+ * Its last screen position is persisted independently from the listening session.
  */
 class JarvisOverlayController(private val context: Context) {
+    companion object {
+        private const val PREFS = "jarvis_overlay"
+        private const val KEY_X = "x"
+        private const val KEY_Y = "y"
+        private const val DEFAULT_MARGIN_DP = 18
+    }
+
     private val main = Handler(Looper.getMainLooper())
     private val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
-    private val preferences = context.getSharedPreferences("jarvis_overlay", Context.MODE_PRIVATE)
-
-    @Volatile private var root: FrameLayout? = null
+    private val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    @Volatile private var root: LinearLayout? = null
     @Volatile private var status: TextView? = null
-    private var params: WindowManager.LayoutParams? = null
-    private var expanded = false
-    private var downRawX = 0f
-    private var downRawY = 0f
-    private var startX = 0
-    private var startY = 0
-    private var dragged = false
-    @Volatile private var latestMessage: String = ""
+    @Volatile private var params: WindowManager.LayoutParams? = null
+    @Volatile private var expanded = false
+    @Volatile private var latestMessage = "Ожидаю обращение «Джарвис»"
 
     fun hasPermission(): Boolean =
         Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(context)
 
+    /** Creates the compact floating button, or updates the existing button's status. */
     fun show(message: String) {
         latestMessage = message
         main.post {
@@ -51,11 +52,50 @@ class JarvisOverlayController(private val context: Context) {
                 return@post
             }
 
-            val bubble = FrameLayout(context)
-            root = bubble
-            status = null
-            expanded = false
-            renderBubble(bubble)
+            val container = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(5), dp(5), dp(8), dp(5))
+                background = rounded(Color.argb(224, 12, 20, 29), dp(30))
+                elevation = dp(8).toFloat()
+            }
+
+            val avatar = TextView(context).apply {
+                text = "J"
+                textSize = 21f
+                gravity = Gravity.CENTER
+                setTextColor(Color.WHITE)
+                typeface = Typeface.create("sans-serif-black", Typeface.BOLD)
+                background = GradientDrawable(
+                    GradientDrawable.Orientation.TL_BR,
+                    intArrayOf(Color.rgb(255, 76, 65), Color.rgb(145, 15, 25))
+                ).apply {
+                    shape = GradientDrawable.OVAL
+                    setStroke(dp(1), Color.rgb(255, 150, 130))
+                }
+                contentDescription = "Открыть окно Jarvis"
+            }
+
+            val statusLine = TextView(context).apply {
+                text = message
+                textSize = 12f
+                setTextColor(Color.WHITE)
+                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                maxLines = 2
+                setPadding(dp(9), 0, dp(3), 0)
+                visibility = View.GONE
+            }
+            status = statusLine
+            container.addView(avatar, LinearLayout.LayoutParams(dp(42), dp(42)))
+            container.addView(statusLine, LinearLayout.LayoutParams(dp(174), dp(42)))
+            container.setOnClickListener {
+                expanded = !expanded
+                statusLine.text = latestMessage
+                statusLine.visibility = if (expanded) View.VISIBLE else View.GONE
+                container.setPadding(dp(5), dp(5), if (expanded) dp(9) else dp(5), dp(5))
+                updateWindowSize(container)
+            }
+            attachDrag(container)
 
             val type = if (Build.VERSION.SDK_INT >= 26) {
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
@@ -63,39 +103,36 @@ class JarvisOverlayController(private val context: Context) {
                 @Suppress("DEPRECATION")
                 WindowManager.LayoutParams.TYPE_PHONE
             }
-            val screen = context.resources.displayMetrics
-            val defaultX = (screen.widthPixels - dp(56)).coerceAtLeast(dp(8))
-            val savedX = preferences.getInt(KEY_X, defaultX)
-            val savedY = preferences.getInt(KEY_Y, dp(96))
-            val window = WindowManager.LayoutParams(
-                WindowManager.LayoutParams.WRAP_CONTENT,
-                WindowManager.LayoutParams.WRAP_CONTENT,
+            val windowParams = WindowManager.LayoutParams(
+                if (expanded) dp(226) else dp(52),
+                dp(52),
                 type,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                     WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
                     WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
                 PixelFormat.TRANSLUCENT
             ).apply {
-                gravity = Gravity.TOP or Gravity.LEFT
-                x = savedX.coerceIn(0, (screen.widthPixels - dp(48)).coerceAtLeast(0))
-                y = savedY.coerceIn(0, (screen.heightPixels - dp(48)).coerceAtLeast(0))
+                gravity = Gravity.TOP or Gravity.START
+                x = prefs.getInt(KEY_X, dp(DEFAULT_MARGIN_DP)).coerceAtLeast(0)
+                y = prefs.getInt(KEY_Y, dp(120)).coerceAtLeast(0)
             }
-            params = window
-            installDragAndTap(bubble)
-            runCatching { windowManager.addView(bubble, window) }
-                .onFailure {
-                    root = null
-                    status = null
-                    params = null
+            runCatching { windowManager.addView(container, windowParams) }
+                .onSuccess {
+                    root = container
+                    params = windowParams
                 }
         }
     }
 
     fun update(message: String) {
         latestMessage = message
-        main.post { status?.text = message }
+        main.post {
+            status?.text = message
+            if (root == null) show(message)
+        }
     }
 
+    /** Hides the overlay without stopping microphone listening. */
     fun hide() {
         main.post {
             val view = root ?: return@post
@@ -107,125 +144,41 @@ class JarvisOverlayController(private val context: Context) {
         }
     }
 
-    private fun renderBubble(container: FrameLayout) {
-        container.removeAllViews()
-        if (!expanded) {
-            val avatar = TextView(context).apply {
-                text = "J"
-                textSize = 22f
-                gravity = Gravity.CENTER
-                alpha = 0.92f
-                setTextColor(Color.WHITE)
-                typeface = Typeface.create("sans-serif-black", Typeface.BOLD)
-                background = GradientDrawable(
-                    GradientDrawable.Orientation.TL_BR,
-                    intArrayOf(Color.rgb(255, 76, 65), Color.rgb(125, 12, 25))
-                ).apply {
-                    shape = GradientDrawable.OVAL
-                    setStroke(dp(1), Color.argb(190, 255, 150, 130))
-                }
-                contentDescription = "JARVIS. Нажми, чтобы открыть окно"
-            }
-            container.addView(avatar, FrameLayout.LayoutParams(dp(48), dp(48)))
-            return
-        }
-
-        val panel = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            alpha = 0.94f
-            setPadding(dp(9), dp(8), dp(8), dp(8))
-            background = rounded(Color.rgb(15, 20, 29), dp(22))
-            elevation = dp(8).toFloat()
-        }
-        val avatar = TextView(context).apply {
-            text = "J"
-            textSize = 20f
-            gravity = Gravity.CENTER
-            setTextColor(Color.WHITE)
-            typeface = Typeface.create("sans-serif-black", Typeface.BOLD)
-            background = GradientDrawable(
-                GradientDrawable.Orientation.TL_BR,
-                intArrayOf(Color.rgb(255, 76, 65), Color.rgb(145, 15, 25))
-            ).apply { shape = GradientDrawable.OVAL }
-        }
-        val textColumn = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(10), 0, dp(7), 0)
-        }
-        val name = TextView(context).apply {
-            text = "JARVIS"
-            textSize = 11f
-            letterSpacing = 0.14f
-            setTextColor(Color.rgb(255, 105, 90))
-            typeface = Typeface.DEFAULT_BOLD
-        }
-        val statusLine = TextView(context).apply {
-            text = latestMessage
-            textSize = 13f
-            setTextColor(Color.WHITE)
-            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-            maxLines = 2
-        }
-        status = statusLine
-        textColumn.addView(name)
-        textColumn.addView(statusLine)
-        val close = TextView(context).apply {
-            text = "×"
-            textSize = 22f
-            gravity = Gravity.CENTER
-            setTextColor(Color.rgb(185, 192, 204))
-            setPadding(dp(8), 0, dp(2), 0)
-            contentDescription = "Временно скрыть кнопку JARVIS"
-            setOnClickListener { hide() }
-        }
-        panel.addView(avatar, LinearLayout.LayoutParams(dp(40), dp(40)))
-        panel.addView(textColumn, LinearLayout.LayoutParams(
-            WindowManager.LayoutParams.WRAP_CONTENT, dp(42), 1f
-        ))
-        panel.addView(close, LinearLayout.LayoutParams(dp(28), dp(42)))
-        container.addView(panel, FrameLayout.LayoutParams(
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.WRAP_CONTENT
-        ))
-    }
-
-    private fun installDragAndTap(view: View) {
+    private fun attachDrag(view: View) {
+        var downRawX = 0f
+        var downRawY = 0f
+        var startX = 0
+        var startY = 0
+        var moved = false
+        val touchSlop = android.view.ViewConfiguration.get(context).scaledTouchSlop
         view.setOnTouchListener { _, event ->
-            val window = params ?: return@setOnTouchListener false
+            val lp = params ?: return@setOnTouchListener false
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     downRawX = event.rawX
                     downRawY = event.rawY
-                    startX = window.x
-                    startY = window.y
-                    dragged = false
+                    startX = lp.x
+                    startY = lp.y
+                    moved = false
                     true
                 }
                 MotionEvent.ACTION_MOVE -> {
                     val dx = (event.rawX - downRawX).toInt()
                     val dy = (event.rawY - downRawY).toInt()
-                    if (abs(dx) > dp(5) || abs(dy) > dp(5)) dragged = true
-                    if (dragged) {
-                        val screen = context.resources.displayMetrics
-                        val width = if (expanded) view.width else dp(48)
-                        val height = if (expanded) view.height else dp(48)
-                        window.x = (startX + dx).coerceIn(0, (screen.widthPixels - width).coerceAtLeast(0))
-                        window.y = (startY + dy).coerceIn(0, (screen.heightPixels - height).coerceAtLeast(0))
-                        runCatching { windowManager.updateViewLayout(view, window) }
+                    if (abs(dx) > touchSlop || abs(dy) > touchSlop) moved = true
+                    if (moved) {
+                        val metrics = context.resources.displayMetrics
+                        lp.x = (startX + dx).coerceIn(0, (metrics.widthPixels - view.width).coerceAtLeast(0))
+                        lp.y = (startY + dy).coerceIn(0, (metrics.heightPixels - view.height).coerceAtLeast(0))
+                        runCatching { windowManager.updateViewLayout(view, lp) }
                     }
                     true
                 }
                 MotionEvent.ACTION_UP -> {
-                    if (dragged) {
-                        preferences.edit().putInt(KEY_X, window.x).putInt(KEY_Y, window.y).apply()
+                    if (moved) {
+                        prefs.edit().putInt(KEY_X, lp.x).putInt(KEY_Y, lp.y).apply()
                     } else {
-                        expanded = !expanded
-                        renderBubble(view as FrameLayout)
-                        view.post {
-                            runCatching { windowManager.updateViewLayout(view, window) }
-                        }
+                        view.performClick()
                     }
                     true
                 }
@@ -233,6 +186,12 @@ class JarvisOverlayController(private val context: Context) {
                 else -> false
             }
         }
+    }
+
+    private fun updateWindowSize(view: View) {
+        val lp = params ?: return
+        lp.width = if (expanded) dp(226) else dp(52)
+        runCatching { windowManager.updateViewLayout(view, lp) }
     }
 
     private fun rounded(color: Int, radius: Int) = GradientDrawable().apply {
@@ -243,9 +202,4 @@ class JarvisOverlayController(private val context: Context) {
 
     private fun dp(value: Int): Int =
         (value * context.resources.displayMetrics.density).toInt()
-
-    companion object {
-        private const val KEY_X = "position_x"
-        private const val KEY_Y = "position_y"
-    }
 }
