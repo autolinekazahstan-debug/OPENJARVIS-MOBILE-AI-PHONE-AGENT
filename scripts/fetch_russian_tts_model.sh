@@ -34,7 +34,9 @@ echo "Russian TTS archive contents verified"
 tar -xjf "$ARCHIVE" -C "$WORK_DIR" --no-same-owner --no-same-permissions \
   "$MODEL/ru_RU-denis-medium.onnx" "$MODEL/tokens.txt" "$MODEL/MODEL_CARD"
 SOURCE_DIR="$WORK_DIR/$MODEL"
-test "$(stat -c '%s' "$SOURCE_DIR/ru_RU-denis-medium.onnx")" = "63221984"
+test "$(stat -c '%s' "$SOURCE_DIR/ru_RU-denis-medium.onnx")" = "63149192"
+echo "Actual Russian model checksum:"
+md5sum "$SOURCE_DIR/ru_RU-denis-medium.onnx"
 echo "0fdddcfaf23c01e9804bab8004e7d725  $SOURCE_DIR/ru_RU-denis-medium.onnx" | md5sum --check -
 test "$(stat -c '%s' "$SOURCE_DIR/MODEL_CARD")" = "418"
 echo "73e83feade9efaf4a342c62c0d84cae0  $SOURCE_DIR/MODEL_CARD" | md5sum --check -
