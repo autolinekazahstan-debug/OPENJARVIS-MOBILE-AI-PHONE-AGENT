@@ -59,6 +59,25 @@ class VoiceCommandNormalizerTest {
     }
 
     @Test
+    fun homeScreenAndDesktopPhrasesResolveToHomeAction() {
+        listOf(
+            "Главный экран",
+            "Домой",
+            "На главный рабочий стол",
+            "Рабочий стол",
+            "Верни на рабочий стол",
+            "Басты экран",
+            "Жұмыс үстеліне"
+        ).forEach { phrase ->
+            assertEquals(
+                "Home phrase failed: $phrase",
+                VoiceCommandAction.HOME,
+                VoiceCommandRouter.resolve(VoiceCommandNormalizer.normalize(phrase))
+            )
+        }
+    }
+
+    @Test
     fun naturalMusicAndYoutubePhrasesResolveToApprovedActions() {
         assertEquals(VoiceCommandAction.MUSIC_ON, VoiceCommandRouter.resolve(VoiceCommandNormalizer.normalize("Джарвис, включи музыку")))
         assertEquals(VoiceCommandAction.YOUTUBE_ON, VoiceCommandRouter.resolve(VoiceCommandNormalizer.normalize("Включи ютуб")))
