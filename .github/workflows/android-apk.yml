@@ -10,6 +10,7 @@ on:
       - "app/src/main/**"
       - "app/src/test/**"
       - "app/build.gradle.kts"
+      - "scripts/**"
       - "gradle/libs.versions.toml"
   push:
     branches:
@@ -69,6 +70,9 @@ jobs:
 
       - name: Bundle Kazakh offline voice into APK
         run: bash scripts/fetch_kazakh_tts_model.sh
+
+      - name: Bundle Kazakh offline speech recognition into APK
+        run: bash scripts/fetch_kazakh_asr_model.sh
 
       - name: Run JVM unit tests
         run: gradle --no-daemon testDebugUnitTest
