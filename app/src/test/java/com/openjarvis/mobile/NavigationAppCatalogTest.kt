@@ -6,10 +6,14 @@ import org.junit.Test
 
 class NavigationAppCatalogTest {
     @Test
-    fun exposesAllRequestedNavigationChoices() {
+    fun exposesAllFiveRequestedNavigationChoices() {
         assertEquals(
-            listOf("google_maps", "yandex_navigator", "2gis", "navitel", "maxi"),
+            listOf("google_maps", "yandex_navigator", "2gis", "navitel", "maps_me"),
             NavigationAppCatalog.options.map { it.id }
+        )
+        assertEquals(
+            listOf("Google Карты", "Яндекс Навигатор", "2ГИС", "Navitel", "MAPS.ME"),
+            NavigationAppCatalog.options.map { it.label }
         )
     }
 
@@ -19,13 +23,7 @@ class NavigationAppCatalogTest {
         assertTrue(NavigationAppCatalog.get("yandex_navigator").packageNames.contains("ru.yandex.yandexnavi"))
         assertTrue(NavigationAppCatalog.get("2gis").packageNames.contains("ru.dublgis.dgismobile"))
         assertTrue(NavigationAppCatalog.get("navitel").packageNames.contains("com.navitel"))
-    }
-
-    @Test
-    fun maxiCanBeFoundByItsLauncherLabel() {
-        val maxi = NavigationAppCatalog.get("maxi")
-        assertTrue(maxi.packageNames.isEmpty())
-        assertTrue(maxi.launcherLabels.any { it.equals("Maxi", ignoreCase = true) })
+        assertEquals("com.mapswithme.maps.pro", NavigationAppCatalog.get("maps_me").packageNames.single())
     }
 
     @Test
