@@ -268,7 +268,7 @@ class VoiceListeningService : Service() {
                 val selectedVoice = languageVoices.firstOrNull { it.name == selectedVoiceName }
                 if (localeResult == android.speech.tts.TextToSpeech.LANG_MISSING_DATA ||
                     localeResult == android.speech.tts.TextToSpeech.LANG_NOT_SUPPORTED) {
-                    if (!kazakh && offline?.isReady() == true) {
+                    if (VoiceProfilePolicy.shouldUsePiperFallback(kazakh, offline?.isReady() == true, true)) {
                         prefs.edit().putString("voice_profile", "piper").apply()
                         updateNotification("Русский голос Android недоступен · переключаюсь на JARVIS Classic")
                         offline.speak(text, speed, bluetoothCommunication)
@@ -278,7 +278,7 @@ class VoiceListeningService : Service() {
                     return
                 }
                 if (selectedVoiceName.isNotBlank() && selectedVoice == null) {
-                    if (!kazakh && offline?.isReady() == true) {
+                    if (VoiceProfilePolicy.shouldUsePiperFallback(kazakh, offline?.isReady() == true, true)) {
                         prefs.edit().putString("voice_profile", "piper").apply()
                         updateNotification("Сохранённый голос Android больше недоступен · переключаюсь на JARVIS Classic")
                         offline.speak(text, speed, bluetoothCommunication)
