@@ -36,11 +36,13 @@ class JarvisOverlayController(private val context: Context) {
     private var startX = 0
     private var startY = 0
     private var dragged = false
+    @Volatile private var latestMessage: String = ""
 
     fun hasPermission(): Boolean =
         Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(context)
 
     fun show(message: String) {
+        latestMessage = message
         main.post {
             if (!hasPermission()) return@post
             val existing = root
@@ -90,6 +92,7 @@ class JarvisOverlayController(private val context: Context) {
     }
 
     fun update(message: String) {
+        latestMessage = message
         main.post { status?.text = message }
     }
 
@@ -159,7 +162,7 @@ class JarvisOverlayController(private val context: Context) {
             typeface = Typeface.DEFAULT_BOLD
         }
         val statusLine = TextView(context).apply {
-            text = status?.text ?: ""
+            text = latestMessage
             textSize = 13f
             setTextColor(Color.WHITE)
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
@@ -219,9 +222,7 @@ class JarvisOverlayController(private val context: Context) {
                         preferences.edit().putInt(KEY_X, window.x).putInt(KEY_Y, window.y).apply()
                     } else {
                         expanded = !expanded
-                        val previousStatus = status?.text?.toString().orEmpty()
                         renderBubble(view as FrameLayout)
-                        status?.text = previousStatus
                         view.post {
                             runCatching { windowManager.updateViewLayout(view, window) }
                         }
