@@ -16,6 +16,7 @@ object JarvisWakeChime {
             onComplete?.invoke()
             return
         }
+        val volume = WakeChimeVolumePolicy.normalize(prefs.getFloat("wake_chime_volume", 0.7f))
 
         val sampleRate = if (bluetoothCommunication) 16000 else 22050
         val durationMs = 260
@@ -28,7 +29,7 @@ object JarvisWakeChime {
             val fadeOut = ((durationMs / 1000.0 - time) / 0.035).coerceIn(0.0, 1.0)
             val envelope = minOf(fadeIn, fadeOut)
             samples[i] = (kotlin.math.sin(2.0 * Math.PI * frequency * time) *
-                Short.MAX_VALUE * 0.22 * envelope).toInt().toShort()
+                Short.MAX_VALUE * 0.22 * volume * envelope).toInt().toShort()
         }
 
         val attributes = AudioAttributes.Builder()
@@ -72,4 +73,10 @@ object JarvisWakeChime {
             throw error
         }
     }
+}
+
+
+internal object WakeChimeVolumePolicy {
+    fun normalize(value: Float): Float =
+        if (value.isFinite()) value.coerceIn(0.0f, 1.0f) else 0.7f
 }
