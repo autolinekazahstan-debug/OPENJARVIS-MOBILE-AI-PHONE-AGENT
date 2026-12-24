@@ -264,7 +264,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                         Spacer(Modifier.height(22.dp))
                         Text("ГОЛОСОВОЕ УПРАВЛЕНИЕ БЕЗ КЛЮЧЕЙ", color = Color(0xFF55DFD2), fontSize = 12.sp)
                         Text(
-                            "Русское офлайн-распознавание уже встроено в APK. Интернет и ручная загрузка модели не нужны; выполнение отдельных действий зависит от Android, разрешений и возможностей магнитолы.",
+                            "Русское распознавание и русская/казахская озвучка входят в APK. При первом запуске модели один раз копируются в память приложения, затем повторная загрузка не нужна.",
                             color = Color(0xFFA7C5C8),
                             fontSize = 13.sp
                         )
@@ -313,11 +313,6 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                         ) { Text("ОСТАНОВИТЬ ПРОСЛУШИВАНИЕ") }
                         Spacer(Modifier.height(10.dp))
                         Text(modelInstallStatus, color = Color(0xFFA7C5C8), fontSize = 12.sp)
-                        OutlinedButton(
-                            onClick = { installOfflineModel(OfflineModelPackage.RUSSIAN_TTS) },
-                            enabled = !modelInstallBusy,
-                            modifier = Modifier.fillMaxWidth()
-                        ) { Text("ЗАГРУЗИТЬ РУССКИЙ ГОЛОС") }
                         Spacer(Modifier.height(10.dp))
                         OutlinedButton(
                             onClick = {
@@ -371,20 +366,21 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     }
 
     private fun prepareBundledAsr() {
-        if (offlineAsr.isReady() && offlineKazakhTts.isReady()) {
+        if (offlineAsr.isReady() && offlineTts.isReady() && offlineKazakhTts.isReady()) {
             modelInstallStatus = offlineModelsStatus()
             return
         }
         modelInstallBusy = true
         Thread {
             val asrResult = runCatching { offlineAsr.installBundledModel() }
+            val russianVoiceResult = runCatching { offlineTts.installBundledModel() }
             val kazakhResult = runCatching { offlineKazakhTts.installBundledModel() }
             mainHandler.post {
                 modelInstallBusy = false
                 modelInstallStatus = when {
-                    asrResult.getOrDefault(false) && kazakhResult.getOrDefault(false) -> offlineModelsStatus()
-                    asrResult.getOrDefault(false) -> "Русское распознавание готово. Казахская модель голоса не найдена в APK."
-                    else -> "Ошибка подготовки моделей: ${asrResult.exceptionOrNull()?.message ?: "русская модель недоступна"}"
+                    asrResult.getOrDefault(false) && russianVoiceResult.getOrDefault(false) && kazakhResult.getOrDefault(false) -> offlineModelsStatus()
+                    asrResult.getOrDefault(false) && russianVoiceResult.getOrDefault(false) -> "Русское распознавание и голос готовы. Казахская модель голоса не найдена в APK."
+                    else -> "Ошибка подготовки моделей: ${asrResult.exceptionOrNull()?.message ?: russianVoiceResult.exceptionOrNull()?.message ?: "модель недоступна"}"
                 }
             }
         }.start()
