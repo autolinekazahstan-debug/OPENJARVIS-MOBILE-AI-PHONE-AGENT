@@ -147,6 +147,10 @@ class VoiceListeningService : Service() {
             )
             audioRouter = BluetoothAudioRouter(this) { route ->
                 updateNotification("Голосовой режим · $route")
+                val input = audioRouter?.preferredBluetoothInput()
+                recorder?.let { activeRecorder ->
+                    runCatching { activeRecorder.setPreferredDevice(input) }
+                }
             }.also { router ->
                 router.start()
                 // Legacy SCO negotiation is asynchronous; wait briefly before opening AudioRecord.
@@ -160,7 +164,11 @@ class VoiceListeningService : Service() {
             // for an actually selected Bluetooth HFP/BLE microphone route.
             // Some Android audio HALs apply aggressive call processing to that source,
             // suppressing the beginning or consonants of a wake phrase.
-            val audioSource = if (audioRouter?.isBluetoothRouteActive() == true) {
+            // Keep a communication-capable source when a headset mic exists so the
+            // router can switch between HFP capture and the phone mic as media playback
+            // starts/stops. While A2DP media is active, the router releases HFP to
+            // preserve stereo and explicitly prefers the phone mic.
+            val audioSource = if (audioRouter?.hasBluetoothHeadsetInput() == true) {
                 MediaRecorder.AudioSource.VOICE_COMMUNICATION
             } else {
                 MediaRecorder.AudioSource.VOICE_RECOGNITION
