@@ -98,6 +98,18 @@ class WakeWordSessionControllerTest {
     }
 
     @Test
+    fun commonRussianAsrVariantsOfJarvisWakeTheAssistant() {
+        val variants = listOf("Привет, Жарвис", "Привет, Джервис", "Ну, Джарвес")
+        variants.forEachIndexed { index, phrase ->
+            val controller = WakeWordSessionController()
+            assertEquals(
+                WakeWordSessionController.EventType.WAKE_WORD_DETECTED,
+                controller.onUtterance(phrase, 500L + index).type
+            )
+        }
+    }
+
+    @Test
     fun ordinaryPhraseDoesNotWakeAssistant() {
         val controller = WakeWordSessionController()
         val event = controller.onUtterance("Включи музыку", 500L)
