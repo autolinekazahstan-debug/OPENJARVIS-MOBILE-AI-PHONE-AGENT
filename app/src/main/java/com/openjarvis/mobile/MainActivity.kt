@@ -63,6 +63,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private var voiceSpeed by mutableStateOf(1.0f)
     private var voicePitch by mutableStateOf(0.92f)
     private var wakeChimeEnabled by mutableStateOf(true)
+    private var wakeChimeVolume by mutableStateOf(0.7f)
     private val mainHandler = Handler(Looper.getMainLooper())
     private var ttsReady = false
     private val offlineAsr by lazy { SherpaOfflineAsr(applicationContext) }
@@ -89,6 +90,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         voiceSpeed = voicePrefs.getFloat("voice_speed", 1.0f).coerceIn(0.8f, 1.2f)
         voicePitch = voicePrefs.getFloat("voice_pitch", 0.92f).coerceIn(0.75f, 1.15f)
         wakeChimeEnabled = voicePrefs.getBoolean("wake_chime_enabled", true)
+        wakeChimeVolume = WakeChimeVolumePolicy.normalize(voicePrefs.getFloat("wake_chime_volume", 0.7f))
         modelInstallStatus = "Подготовка встроенной русской модели распознавания..."
         setContent {
             MaterialTheme(colorScheme = darkColorScheme(
@@ -209,6 +211,17 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                                 getSharedPreferences("car_jarvis_settings", MODE_PRIVATE).edit().putBoolean("wake_chime_enabled", it).apply()
                             })
                         }
+                        Text("ГРОМКОСТЬ СИГНАЛА ПРОБУЖДЕНИЯ", color = Color(0xFF9DB5CC), fontSize = 12.sp)
+                        Slider(
+                            value = wakeChimeVolume,
+                            onValueChange = { wakeChimeVolume = it },
+                            valueRange = 0.0f..1.0f,
+                            onValueChangeFinished = {
+                                getSharedPreferences("car_jarvis_settings", MODE_PRIVATE).edit()
+                                    .putFloat("wake_chime_volume", wakeChimeVolume).apply()
+                            }
+                        )
+                        Text("${(wakeChimeVolume * 100).toInt()}%", color = Color(0xFF9DB5CC), fontSize = 12.sp)
                         OutlinedButton(onClick = { speak("Здравствуйте, сэр. Джарвис на связи.") }, modifier = Modifier.fillMaxWidth()) {
                             Text("ПРОСЛУШАТЬ ГОЛОС")
                         }
