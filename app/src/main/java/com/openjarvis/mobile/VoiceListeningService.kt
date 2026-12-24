@@ -250,7 +250,7 @@ class VoiceListeningService : Service() {
             val speed = prefs.getFloat("voice_speed", 1.0f).coerceIn(0.8f, 1.2f)
             val pitch = prefs.getFloat("voice_pitch", 0.92f).coerceIn(0.75f, 1.15f)
             if (!kazakh && selectedProfile == "piper" && offline?.isReady() == true) {
-                offline.speak(text, speed, bluetoothCommunication)
+                offline?.speak(text, speed, bluetoothCommunication)
             } else {
                 val system = systemTts
                 if (!systemTtsReady || system == null) {
@@ -271,7 +271,7 @@ class VoiceListeningService : Service() {
                     if (VoiceProfilePolicy.shouldUsePiperFallback(kazakh, offline?.isReady() == true, true)) {
                         prefs.edit().putString("voice_profile", "piper").apply()
                         updateNotification("Русский голос Android недоступен · переключаюсь на JARVIS Classic")
-                        offline.speak(text, speed, bluetoothCommunication)
+                        offline?.speak(text, speed, bluetoothCommunication)
                     } else {
                         updateNotification(if (kazakh) "Бұл құрылғыда қазақша TTS дауысы жоқ" else "На устройстве нет русского голоса TTS и офлайн-голос не установлен")
                     }
@@ -281,7 +281,7 @@ class VoiceListeningService : Service() {
                     if (VoiceProfilePolicy.shouldUsePiperFallback(kazakh, offline?.isReady() == true, true)) {
                         prefs.edit().putString("voice_profile", "piper").apply()
                         updateNotification("Сохранённый голос Android больше недоступен · переключаюсь на JARVIS Classic")
-                        offline.speak(text, speed, bluetoothCommunication)
+                        offline?.speak(text, speed, bluetoothCommunication)
                     } else {
                         updateNotification("Сохранённый голос недоступен. Выбери другой голос в настройках.")
                     }
