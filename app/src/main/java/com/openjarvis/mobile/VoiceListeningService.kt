@@ -175,6 +175,16 @@ class VoiceListeningService : Service() {
                 captureBufferBytes
             )
             check(audio.state == AudioRecord.STATE_INITIALIZED) { "Не удалось открыть микрофон" }
+            // AudioManager's communication route is not proof that AudioRecord
+            // actually selected the headset microphone. Prefer the concrete input endpoint.
+            val bluetoothInput = audioRouter?.preferredBluetoothInput()
+            if (bluetoothInput != null) {
+                val accepted = runCatching { audio.setPreferredDevice(bluetoothInput) }.getOrDefault(false)
+                updateNotification(
+                    if (accepted) "Bluetooth-микрофон выбран · ${bluetoothInput.productName}"
+                    else "Bluetooth подключён, но микрофон не выбран · проверяю маршрут"
+                )
+            }
             recorder = audio
             val power = getSystemService(POWER_SERVICE) as PowerManager
             wakeLock = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "CarJarvis:VoiceLoop").apply {
@@ -182,6 +192,21 @@ class VoiceListeningService : Service() {
                 acquire()
             }
             audio.startRecording()
+            // Verify the route reported by AudioRecord itself, not only AudioManager.
+            if (audioRouter?.isBluetoothRouteActive() == true) {
+                val routed = audio.routedDevice
+                val routedBluetoothMic = routed != null && (
+                    routed.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
+                    (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                        routed.type == AudioDeviceInfo.TYPE_BLE_HEADSET)
+                )
+                if (!routedBluetoothMic) {
+                    updateNotification("Bluetooth-микрофон не попал в AudioRecord · использую микрофон телефона")
+                    runCatching { audio.setPreferredDevice(null) }
+                } else {
+                    updateNotification("Слушаю через Bluetooth-микрофон · ${routed.productName}")
+                }
+            }
             utteranceWorker = Thread({
                 while (running.get() || utteranceQueue.isNotEmpty()) {
                     try {
