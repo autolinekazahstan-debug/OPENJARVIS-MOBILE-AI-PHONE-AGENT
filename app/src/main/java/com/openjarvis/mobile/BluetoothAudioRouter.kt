@@ -146,6 +146,18 @@ class BluetoothAudioRouter(
         }
     }
 
+    /** Returns the actual input endpoint when Android exposes a Bluetooth headset mic. */
+    fun preferredBluetoothInput(): AudioDeviceInfo? {
+        if (!isBluetoothRouteActive()) return null
+        val inputTypes = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            setOf(AudioDeviceInfo.TYPE_BLUETOOTH_SCO, AudioDeviceInfo.TYPE_BLE_HEADSET)
+        } else {
+            setOf(AudioDeviceInfo.TYPE_BLUETOOTH_SCO)
+        }
+        return audioManager.getDevices(AudioManager.GET_DEVICES_INPUTS)
+            .firstOrNull { it.type in inputTypes }
+    }
+
     fun isBluetoothRouteActive(): Boolean =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             audioManager.communicationDevice?.type in setOf(
