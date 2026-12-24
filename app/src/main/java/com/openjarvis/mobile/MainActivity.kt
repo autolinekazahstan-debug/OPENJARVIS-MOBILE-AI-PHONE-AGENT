@@ -58,6 +58,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private var modelInstallStatus by mutableStateOf("Офлайн-модели ещё не загружены")
     private var showCommandList by mutableStateOf(false)
     private var assistantLanguage by mutableStateOf("ru")
+    private var selectedNavigationApp by mutableStateOf("google_maps")
     private var availableSystemVoices by mutableStateOf<List<android.speech.tts.Voice>>(emptyList())
     private var selectedSystemVoice by mutableStateOf("")
     private var voiceSpeed by mutableStateOf(1.0f)
@@ -86,6 +87,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         tts = TextToSpeech(this, this)
         val voicePrefs = getSharedPreferences("car_jarvis_settings", MODE_PRIVATE)
         assistantLanguage = voicePrefs.getString("assistant_language", "ru") ?: "ru"
+        selectedNavigationApp = voicePrefs.getString("navigation_app", "google_maps") ?: "google_maps"
         selectedSystemVoice = voicePrefs.getString("system_voice_name", "") ?: ""
         voiceSpeed = voicePrefs.getFloat("voice_speed", 1.0f).coerceIn(0.8f, 1.2f)
         voicePitch = voicePrefs.getFloat("voice_pitch", 0.92f).coerceIn(0.75f, 1.15f)
@@ -94,40 +96,40 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         modelInstallStatus = "Подготовка встроенной русской модели распознавания..."
         setContent {
             MaterialTheme(colorScheme = darkColorScheme(
-                primary = Color(0xFF58C7FA),
-                secondary = Color(0xFF8BE9FD),
-                background = Color(0xFF07111F),
-                surface = Color(0xFF102238)
+                primary = Color(0xFF35D6C8),
+                secondary = Color(0xFF74E8DF),
+                background = Color(0xFF07171C),
+                surface = Color(0xFF102B31)
             )) {
-                Surface(modifier = Modifier.fillMaxSize(), color = Color(0xFF07111F)) {
+                Surface(modifier = Modifier.fillMaxSize(), color = Color(0xFF07171C)) {
                     Column(
                         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center
                     ) {
-                        Text("JARVIS KZ", color = Color(0xFFFFC45A), fontSize = 30.sp, fontWeight = FontWeight.Black)
-                        Text("АВТОМОБИЛЬНЫЙ ПОМОЩНИК", color = Color(0xFFFF3B35), fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                        Text("JARVIS KZ", color = Color(0xFF74E8DF), fontSize = 30.sp, fontWeight = FontWeight.Black)
+                        Text("АВТОМОБИЛЬНЫЙ ПОМОЩНИК", color = Color(0xFF65D9F2), fontSize = 15.sp, fontWeight = FontWeight.Bold)
                         Text("ГОЛОСОВОЙ АССИСТЕНТ", color = Color.White, fontSize = 18.sp)
                         Spacer(Modifier.height(8.dp))
-                        Text("Голосовое управление магнитолой и телефоном", color = Color(0xFF9DB5CC))
+                        Text("Голосовое управление магнитолой и телефоном", color = Color(0xFFA7C5C8))
                         Spacer(Modifier.height(26.dp))
                         Card(
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(22.dp),
-                            colors = CardDefaults.cardColors(containerColor = Color(0xFF102238))
+                            colors = CardDefaults.cardColors(containerColor = Color(0xFF102B31))
                         ) {
                             Column(Modifier.padding(20.dp)) {
-                                Text("СОСТОЯНИЕ", color = Color(0xFF75D7FF), fontSize = 12.sp)
+                                Text("СОСТОЯНИЕ", color = Color(0xFF55DFD2), fontSize = 12.sp)
                                 Spacer(Modifier.height(8.dp))
                                 Text(statusText, color = Color.White, fontSize = 18.sp)
                                 Spacer(Modifier.height(18.dp))
-                                Text("ПОСЛЕДНЯЯ КОМАНДА", color = Color(0xFF75D7FF), fontSize = 12.sp)
+                                Text("ПОСЛЕДНЯЯ КОМАНДА", color = Color(0xFF55DFD2), fontSize = 12.sp)
                                 Spacer(Modifier.height(8.dp))
                                 Text(heardText, color = Color.White, fontSize = 16.sp)
                             }
                         }
                         Spacer(Modifier.height(18.dp))
-                        Text("ЯЗЫК АССИСТЕНТА / КӨМЕКШІ ТІЛІ", color = Color(0xFF75D7FF), fontSize = 12.sp)
+                        Text("ЯЗЫК АССИСТЕНТА / КӨМЕКШІ ТІЛІ", color = Color(0xFF55DFD2), fontSize = 12.sp)
                         androidx.compose.foundation.layout.Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -146,10 +148,26 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                         Spacer(Modifier.height(10.dp))
                         Text(
                             if (assistantLanguage == "kk") "Қазақша жауап үшін құрылғыда қазақша TTS дауысы керек. Ескерту: қазіргі офлайн ASR моделі тек орыс тілін таниды; қазақша сөйлеуді тану моделі әлі қосылмаған." else "Выбери язык голосовых ответов. Встроенное офлайн-распознавание сейчас работает на русском языке.",
-                            color = Color(0xFF9DB5CC), fontSize = 12.sp
+                            color = Color(0xFFA7C5C8), fontSize = 12.sp
                         )
                         Spacer(Modifier.height(18.dp))
-                        Text("ГОЛОС ДЖАРВИСА", color = Color(0xFF75D7FF), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Text("НАВИГАЦИЯ", color = Color(0xFF55DFD2), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Text("Приложение, которое будет открываться по команде «Включить навигацию»", color = Color(0xFFA7C5C8), fontSize = 12.sp)
+                        NavigationAppCatalog.options.forEach { option ->
+                            OutlinedButton(
+                                onClick = {
+                                    selectedNavigationApp = option.id
+                                    getSharedPreferences("car_jarvis_settings", MODE_PRIVATE).edit()
+                                        .putString("navigation_app", option.id).apply()
+                                    statusText = "Навигация: ${option.label}"
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text((if (selectedNavigationApp == option.id) "✓  " else "") + option.label)
+                            }
+                        }
+                        Spacer(Modifier.height(14.dp))
+                        Text("ГОЛОС ДЖАРВИСА", color = Color(0xFF55DFD2), fontSize = 12.sp, fontWeight = FontWeight.Bold)
                         val voiceProfile = getSharedPreferences("car_jarvis_settings", MODE_PRIVATE)
                             .getString("voice_profile", "piper") ?: "piper"
                         androidx.compose.foundation.layout.Row(
@@ -173,12 +191,12 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                         }
                         Text(
                             "Piper — локальный русский голос Denis. Android TTS позволяет выбрать один из голосов, уже установленных на устройстве. Точный голос из фильма не копируется.",
-                            color = Color(0xFF9DB5CC), fontSize = 12.sp
+                            color = Color(0xFFA7C5C8), fontSize = 12.sp
                         )
                         Spacer(Modifier.height(12.dp))
-                        Text("СИСТЕМНЫЙ ГОЛОС", color = Color(0xFF75D7FF), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Text("СИСТЕМНЫЙ ГОЛОС", color = Color(0xFF55DFD2), fontSize = 12.sp, fontWeight = FontWeight.Bold)
                         if (availableSystemVoices.isEmpty()) {
-                            Text("Android пока не предоставил список установленных голосов.", color = Color(0xFF9DB5CC), fontSize = 12.sp)
+                            Text("Android пока не предоставил список установленных голосов.", color = Color(0xFFA7C5C8), fontSize = 12.sp)
                         } else {
                             availableSystemVoices.filter { it.locale.language == if (assistantLanguage == "kk") "kk" else "ru" }
                                 .take(8).forEach { voice ->
@@ -195,23 +213,23 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                                     ) { Text((if (selectedSystemVoice == voice.name) "✓ " else "") + voice.locale.displayName + " · " + voice.name) }
                                 }
                         }
-                        Text("СКОРОСТЬ РЕЧИ", color = Color(0xFF9DB5CC), fontSize = 12.sp)
+                        Text("СКОРОСТЬ РЕЧИ", color = Color(0xFFA7C5C8), fontSize = 12.sp)
                         Slider(value = voiceSpeed, onValueChange = { voiceSpeed = it }, valueRange = 0.8f..1.2f,
                             onValueChangeFinished = { getSharedPreferences("car_jarvis_settings", MODE_PRIVATE).edit().putFloat("voice_speed", voiceSpeed).apply() })
-                        Text("ВЫСОТА ГОЛОСА", color = Color(0xFF9DB5CC), fontSize = 12.sp)
+                        Text("ВЫСОТА ГОЛОСА", color = Color(0xFFA7C5C8), fontSize = 12.sp)
                         Slider(value = voicePitch, onValueChange = { voicePitch = it }, valueRange = 0.75f..1.15f,
                             onValueChangeFinished = { getSharedPreferences("car_jarvis_settings", MODE_PRIVATE).edit().putFloat("voice_pitch", voicePitch).apply() })
                         androidx.compose.foundation.layout.Row(
                             modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text("СИГНАЛ ПРОБУЖДЕНИЯ", color = Color(0xFF75D7FF), fontSize = 12.sp)
+                            Text("СИГНАЛ ПРОБУЖДЕНИЯ", color = Color(0xFF55DFD2), fontSize = 12.sp)
                             Switch(checked = wakeChimeEnabled, onCheckedChange = {
                                 wakeChimeEnabled = it
                                 getSharedPreferences("car_jarvis_settings", MODE_PRIVATE).edit().putBoolean("wake_chime_enabled", it).apply()
                             })
                         }
-                        Text("ГРОМКОСТЬ СИГНАЛА ПРОБУЖДЕНИЯ", color = Color(0xFF9DB5CC), fontSize = 12.sp)
+                        Text("ГРОМКОСТЬ СИГНАЛА ПРОБУЖДЕНИЯ", color = Color(0xFFA7C5C8), fontSize = 12.sp)
                         Slider(
                             value = wakeChimeVolume,
                             onValueChange = { wakeChimeVolume = it },
@@ -221,7 +239,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                                     .putFloat("wake_chime_volume", wakeChimeVolume).apply()
                             }
                         )
-                        Text("${(wakeChimeVolume * 100).toInt()}%", color = Color(0xFF9DB5CC), fontSize = 12.sp)
+                        Text("${(wakeChimeVolume * 100).toInt()}%", color = Color(0xFFA7C5C8), fontSize = 12.sp)
                         OutlinedButton(onClick = { speak("Здравствуйте, сэр. Джарвис на связи.") }, modifier = Modifier.fillMaxWidth()) {
                             Text("ПРОСЛУШАТЬ ГОЛОС")
                         }
@@ -231,10 +249,10 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                             modifier = Modifier.fillMaxWidth()
                         ) { Text("ПРОСЛУШАТЬ СИГНАЛ ПРОБУЖДЕНИЯ") }
                         Spacer(Modifier.height(22.dp))
-                        Text("ГОЛОСОВОЕ УПРАВЛЕНИЕ БЕЗ КЛЮЧЕЙ", color = Color(0xFF75D7FF), fontSize = 12.sp)
+                        Text("ГОЛОСОВОЕ УПРАВЛЕНИЕ БЕЗ КЛЮЧЕЙ", color = Color(0xFF55DFD2), fontSize = 12.sp)
                         Text(
                             "Русское офлайн-распознавание уже встроено в APK. Интернет и ручная загрузка модели не нужны; выполнение отдельных действий зависит от Android, разрешений и возможностей магнитолы.",
-                            color = Color(0xFF9DB5CC),
+                            color = Color(0xFFA7C5C8),
                             fontSize = 13.sp
                         )
                         OutlinedButton(
@@ -265,7 +283,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                         Spacer(Modifier.height(14.dp))
                         Text(
                             "После запуска можно выйти из CAR JARVIS VOICE и открыть карты, YouTube, OttPlayer или музыку. Служба продолжит ожидать фразу «Привет, Джарвис» в фоне. После пробуждения окно появится поверх текущего приложения; повторять имя перед каждой командой не нужно.",
-                            color = Color(0xFFB8CDE0),
+                            color = Color(0xFFC4DDDF),
                             fontSize = 14.sp,
                             modifier = Modifier.fillMaxWidth()
                         )
@@ -281,7 +299,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                             modifier = Modifier.fillMaxWidth()
                         ) { Text("ОСТАНОВИТЬ ПРОСЛУШИВАНИЕ") }
                         Spacer(Modifier.height(10.dp))
-                        Text(modelInstallStatus, color = Color(0xFF9DB5CC), fontSize = 12.sp)
+                        Text(modelInstallStatus, color = Color(0xFFA7C5C8), fontSize = 12.sp)
                         OutlinedButton(
                             onClick = { installOfflineModel(OfflineModelPackage.RUSSIAN_TTS) },
                             enabled = !modelInstallBusy,
@@ -300,7 +318,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                         Spacer(Modifier.height(14.dp))
                         Text(
                             "Для команд «Главный экран», «Принять», «Отменить» и блокировки экрана включи службу специальных возможностей. На Android 14+ микрофонную службу нужно запускать кнопкой из открытого приложения. На некоторых магнитолах отключи оптимизацию батареи.",
-                            color = Color(0xFF7892AA),
+                            color = Color(0xFF76999D),
                             fontSize = 12.sp
                         )
                         OutlinedButton(
@@ -320,7 +338,8 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     override fun onInit(status: Int) {
         ttsReady = status == TextToSpeech.SUCCESS
         if (ttsReady) {
-            val result = tts?.setLanguage(Locale("ru", "RU"))
+            val chosenLocale = if (assistantLanguage == "kk") Locale("kk", "KZ") else Locale("ru", "RU")
+            val result = tts?.setLanguage(chosenLocale)
             availableSystemVoices = tts?.voices.orEmpty()
                 .filter { it.locale.language == "ru" || it.locale.language == "kk" }
                 .sortedByDescending { it.quality }
@@ -462,7 +481,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             VoiceCommandAction.RADIO_ON -> controlRadio(true)
             VoiceCommandAction.BLUETOOTH_MUSIC_ON -> startBluetoothMusic()
             VoiceCommandAction.PHONE_ON -> respond("Телефон уже включён. Запустить выключенное устройство голосом из приложения невозможно.")
-            VoiceCommandAction.NAVIGATOR_ON -> launchApp("com.google.android.apps.maps", "Google Карты")
+            VoiceCommandAction.NAVIGATOR_ON -> launchSelectedNavigation()
             VoiceCommandAction.RADIO_OFF -> controlRadio(false)
             VoiceCommandAction.BLUETOOTH_MUSIC_OFF -> sendMediaKey(KeyEvent.KEYCODE_MEDIA_PAUSE, "Команда паузы отправлена; фактическая остановка Bluetooth-музыки не подтверждена.")
             VoiceCommandAction.PHONE_OFF -> respond("Android не разрешает обычному приложению выключать питание телефона. Если ты имел в виду выключить экран, скажи «Выключить экран».")
@@ -742,6 +761,13 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     }
 
     private fun performNavigation(action: Int) {
+        if (action == GLOBAL_HOME) {
+            val homeIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+            runCatching { startActivity(homeIntent) }
+                .onSuccess { statusText = "Возвращаюсь на главный экран" }
+                .onFailure { respond("Android не разрешил открыть главный экран") }
+            return
+        }
         val success = JarvisAccessibilityService.performGlobalAction(action)
         if (success) {
             statusText = "Системная команда выполнена"
@@ -750,6 +776,32 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             statusText = "Сначала включи службу специальных возможностей Jarvis"
             speak("Для этой команды нужно включить специальный доступ Jarvis в настройках Android")
         }
+    }
+
+    private fun launchSelectedNavigation() {
+        val selectedId = getSharedPreferences("car_jarvis_settings", MODE_PRIVATE)
+            .getString("navigation_app", "google_maps") ?: "google_maps"
+        val option = NavigationAppCatalog.get(selectedId)
+        val launcherIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val installed = packageManager.queryIntentActivities(launcherIntent, 0)
+        val target = option.packageNames.firstNotNullOfOrNull { packageName ->
+            packageManager.getLaunchIntentForPackage(packageName)
+        } ?: option.launcherLabels.firstNotNullOfOrNull { wanted ->
+            installed.firstOrNull { info ->
+                packageManager.getApplicationLabel(info.activityInfo.applicationInfo).toString()
+                    .equals(wanted, ignoreCase = true)
+            }?.let { info ->
+                Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+                    .setClassName(info.activityInfo.packageName, info.activityInfo.name)
+            }
+        }
+        if (target == null) {
+            respond("${option.label} не найдено. Установи приложение или выбери другую навигацию.")
+            return
+        }
+        runCatching { startActivity(target) }
+            .onSuccess { respond("Открываю ${option.label}") }
+            .onFailure { respond("Не удалось открыть ${option.label}") }
     }
 
     private fun saveMemory(note: String) {
@@ -796,6 +848,8 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             engine.setSpeechRate(speed)
             engine.setPitch(pitch)
             val expectedLanguage = if (assistantLanguage == "kk") "kk" else "ru"
+            val locale = if (assistantLanguage == "kk") Locale("kk", "KZ") else Locale("ru", "RU")
+            engine.setLanguage(locale)
             availableSystemVoices.firstOrNull { it.name == selectedSystemVoice && it.locale.language == expectedLanguage }
                 ?.let { engine.voice = it }
             engine.speak(message, TextToSpeech.QUEUE_FLUSH, null, "jarvis-response")
