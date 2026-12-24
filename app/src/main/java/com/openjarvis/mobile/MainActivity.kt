@@ -68,6 +68,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private val mainHandler = Handler(Looper.getMainLooper())
     private var ttsReady = false
     private val offlineAsr by lazy { SherpaOfflineAsr(applicationContext) }
+    private val offlineKazakhAsr by lazy { SherpaKazakhOfflineAsr(applicationContext) }
     private val offlineTts by lazy { SherpaOfflineTts(applicationContext) }
     private val offlineKazakhTts by lazy { SherpaKazakhOfflineTts(applicationContext) }
 
@@ -355,11 +356,12 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         val asr = if (offlineAsr.isReady()) "русское распознавание встроено и готово" else "встроенная русская модель ещё готовится"
         val tts = if (offlineTts.isReady()) "русский офлайн-голос Piper готов" else "русский ответ системным голосом Android"
         val kazakh = if (offlineKazakhTts.isReady()) "казахский офлайн-голос готов" else "казахская модель голоса не установлена"
-        return "$asr • $tts • $kazakh"
+        val kazakhAsr = if (offlineKazakhAsr.isReady()) "казахское офлайн-распознавание готово" else "казахская ASR-модель не установлена"
+        return "$asr • $tts • $kazakh • $kazakhAsr"
     }
 
     private fun prepareBundledAsr() {
-        if (offlineAsr.isReady() && offlineTts.isReady() && offlineKazakhTts.isReady()) {
+        if (offlineAsr.isReady() && offlineKazakhAsr.isReady() && offlineTts.isReady() && offlineKazakhTts.isReady()) {
             modelInstallBusy = false
             modelInstallStatus = offlineModelsStatus()
             return
@@ -368,13 +370,14 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         Thread {
             val asrResult = runCatching { offlineAsr.installBundledModel() }
             val russianVoiceResult = runCatching { offlineTts.installBundledModel() }
+            val kazakhAsrResult = runCatching { offlineKazakhAsr.installBundledModel() }
             val kazakhResult = runCatching { offlineKazakhTts.installBundledModel() }
             mainHandler.post {
                 modelInstallBusy = false
                 modelInstallStatus = when {
-                    asrResult.getOrDefault(false) && russianVoiceResult.getOrDefault(false) && kazakhResult.getOrDefault(false) -> offlineModelsStatus()
-                    asrResult.getOrDefault(false) && russianVoiceResult.getOrDefault(false) -> "Русское распознавание и голос готовы. Казахская модель голоса не найдена в APK."
-                    else -> "Ошибка подготовки моделей: ${asrResult.exceptionOrNull()?.message ?: russianVoiceResult.exceptionOrNull()?.message ?: "модель недоступна"}"
+                    asrResult.getOrDefault(false) && kazakhAsrResult.getOrDefault(false) && russianVoiceResult.getOrDefault(false) && kazakhResult.getOrDefault(false) -> offlineModelsStatus()
+                    asrResult.getOrDefault(false) && russianVoiceResult.getOrDefault(false) -> "Русские модели готовы. Ошибка казахских моделей: ${kazakhAsrResult.exceptionOrNull()?.message ?: kazakhResult.exceptionOrNull()?.message ?: "модель не найдена в APK"}"
+                    else -> "Ошибка подготовки моделей: ${asrResult.exceptionOrNull()?.message ?: kazakhAsrResult.exceptionOrNull()?.message ?: russianVoiceResult.exceptionOrNull()?.message ?: "модель недоступна"}"
                 }
             }
         }.start()
@@ -436,6 +439,10 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             respond("Встроенная русская модель ещё подготавливается. Подожди немного и нажми запуск ещё раз.")
             return
         }
+        if (assistantLanguage == "kk" && !offlineKazakhAsr.isReady()) {
+            respond("Казахская модель распознавания ещё подготавливается. Подожди завершения установки.")
+            return
+        }
         if (android.os.Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) {
@@ -468,7 +475,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         Thread {
             val result = runCatching {
                 val samples = offlineAsr.recordSamples(maxDurationMs = 8000)
-                offlineAsr.transcribe(samples)
+                if (assistantLanguage == "kk") offlineKazakhAsr.transcribe(samples) else offlineAsr.transcribe(samples)
             }
             mainHandler.post {
                 result.onSuccess { recognized ->
@@ -873,6 +880,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
     override fun onDestroy() {
         offlineAsr.close()
+        offlineKazakhAsr.close()
         offlineTts.close()
         offlineKazakhTts.close()
         tts?.stop()
