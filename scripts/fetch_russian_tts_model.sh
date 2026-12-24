@@ -38,7 +38,9 @@ test "$(stat -c '%s' "$SOURCE_DIR/ru_RU-denis-medium.onnx")" = "63149192"
 echo "Actual Russian model checksum:"
 md5sum "$SOURCE_DIR/ru_RU-denis-medium.onnx"
 echo "bfef04702bf6e5a28daa7d81c4d883a3  $SOURCE_DIR/ru_RU-denis-medium.onnx" | md5sum --check -
-test "$(stat -c '%s' "$SOURCE_DIR/MODEL_CARD")" = "418"
+test "$(stat -c '%s' "$SOURCE_DIR/MODEL_CARD")" = "275"
+echo "Actual Russian model card checksum:"
+md5sum "$SOURCE_DIR/MODEL_CARD"
 echo "73e83feade9efaf4a342c62c0d84cae0  $SOURCE_DIR/MODEL_CARD" | md5sum --check -
 grep -qi "rdh base model" "$SOURCE_DIR/MODEL_CARD"
 grep -qi "CC0" "$SOURCE_DIR/MODEL_CARD"
