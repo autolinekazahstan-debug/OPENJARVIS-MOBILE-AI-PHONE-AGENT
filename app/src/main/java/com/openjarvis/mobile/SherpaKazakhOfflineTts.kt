@@ -27,7 +27,7 @@ class SherpaKazakhOfflineTts(context: Context) {
         val tokens = File(modelDir, "tokens.txt")
         val phonemeData = File(modelDir, "espeak-ng-data")
         return model.isFile && model.length() > 20L * 1024L * 1024L &&
-            tokens.isFile && tokens.length() > 1000L && phonemeData.isDirectory
+            tokens.isFile && tokens.length() > 0L && phonemeData.isDirectory
     }
 
     @Synchronized
@@ -43,7 +43,7 @@ class SherpaKazakhOfflineTts(context: Context) {
             check(File(tempDir, "kk_KZ-iseke-x_low.onnx").length() > 20L * 1024L * 1024L) {
                 "Встроенная казахская модель голоса отсутствует или повреждена"
             }
-            check(File(tempDir, "tokens.txt").length() > 1000L) { "Не найдены токены казахского голоса" }
+            check(File(tempDir, "tokens.txt").isFile && File(tempDir, "tokens.txt").length() > 0L) { "Не найдены токены казахского голоса" }
             check(File(tempDir, "espeak-ng-data").isDirectory) { "Не найдены фонетические данные казахского голоса" }
 
             modelDir.parentFile?.mkdirs()
