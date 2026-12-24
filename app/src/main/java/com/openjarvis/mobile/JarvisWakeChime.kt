@@ -27,7 +27,7 @@ object JarvisWakeChime {
         val samples = ShortArray((sampleRate * totalDurationSeconds).toInt())
         for (i in samples.indices) {
             val time = i.toDouble() / sampleRate
-            val inFirstBeep = time in 0.0 until beepDurationSeconds
+            val inFirstBeep = time >= 0.0 && time < beepDurationSeconds
             val inSecondBeep = time >= secondBeepStart && time < secondBeepStart + beepDurationSeconds
             if (!inFirstBeep && !inSecondBeep) continue
             val localTime = if (inFirstBeep) time else time - secondBeepStart
