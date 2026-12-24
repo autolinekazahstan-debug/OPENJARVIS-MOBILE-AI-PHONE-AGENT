@@ -25,8 +25,8 @@ class WakeWordSessionController(
     private var inactivityDeadlineMs: Long = 0L
 
     private val greetingWords = setOf(
-        "привет", "здравствуй", "здравствуйте", "эй", "хей", "сәлем", "сәлеметсіз", "қайырлы",
-        "hello", "hi", "доброе", "утро", "добрый", "день", "вечер"
+        "привет", "здравствуй", "здравствуйте", "эй", "хей", "ну", "а", "слушай",
+        "сәлем", "сәлеметсіз", "қайырлы", "hello", "hi", "доброе", "утро", "добрый", "день", "вечер"
     )
 
     init {
@@ -63,7 +63,9 @@ class WakeWordSessionController(
         val normalized = normalize(phrase)
         if (normalized.isEmpty()) return Event(EventType.IGNORED)
         val words = normalized.split(" ")
-        val wakeWords = setOf(normalize(wakeWord), "джарвис", "jarvis")
+        // Offline ASR can confuse the unstressed vowel or soften the initial consonant.
+        // Accept only close phonetic spellings of the assistant name, not arbitrary speech.
+        val wakeWords = setOf(normalize(wakeWord), "джарвис", "жарвис", "джервис", "джарвес", "jarvis")
         val wakeIndex = words.indexOfFirst { it in wakeWords }
         if (wakeIndex < 0) return Event(EventType.IGNORED)
         if (words.take(wakeIndex).any { it !in greetingWords }) return Event(EventType.IGNORED)
