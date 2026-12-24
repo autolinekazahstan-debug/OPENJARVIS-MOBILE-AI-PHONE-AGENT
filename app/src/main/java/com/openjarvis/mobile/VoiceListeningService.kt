@@ -99,6 +99,7 @@ class VoiceListeningService : Service() {
     private fun listenLoop() {
         try {
             overlay = JarvisOverlayController(applicationContext)
+            if (overlay.hasPermission()) overlay.show(if (isKazakh()) "«Джарвис» сөзін күтемін" else "Ожидаю обращение «Джарвис»")
             asr = SherpaOfflineAsr(applicationContext)
             kazakhAsr = SherpaKazakhOfflineAsr(applicationContext).also { recognizer ->
                 runCatching { recognizer.installBundledModel() }
@@ -190,7 +191,7 @@ class VoiceListeningService : Service() {
                 val now = android.os.SystemClock.elapsedRealtime()
                 val sessionEvent = wakeController?.tick(now)
                 if (sessionEvent?.type == WakeWordSessionController.EventType.COMMAND_WINDOW_EXPIRED) {
-                    overlay.hide()
+                    overlay.update(if (isKazakh()) "«Джарвис» сөзін күтемін" else "Ожидаю обращение «Джарвис»")
                     updateNotification(if (isKazakh()) "«Джарвис» сөзін күтемін" else "Слушаю слово «Джарвис»")
                     speak(if (isKazakh()) "Сау болыңыз, мырза." else "До свидания, сэр.")
                 }
@@ -226,7 +227,7 @@ class VoiceListeningService : Service() {
             // microphone service, AudioRecord, VAD and ASR alive so the wake phrase
             // can start the next session without opening the app or pressing a button.
             wakeController?.reset()
-            if (::overlay.isInitialized) overlay.hide()
+            if (::overlay.isInitialized) overlay.update(if (isKazakh()) "«Джарвис» сөзін күтемін" else "Ожидаю обращение «Джарвис»")
             updateNotification(if (isKazakh()) "«Джарвис» сөзін күтемін" else "Слушаю слово «Джарвис»")
             speak(if (isKazakh()) "Сау болыңыз, мырза." else "До свидания, сэр.")
             return
