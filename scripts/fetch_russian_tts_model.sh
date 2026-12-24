@@ -19,11 +19,17 @@ curl --fail --location --retry 3 --retry-delay 2 --output "$ARCHIVE" "$URL"
 }
 echo "$EXPECTED_ARCHIVE_SHA256  $ARCHIVE" | sha256sum --check -
 bzip2 -t "$ARCHIVE"
+echo "Russian TTS archive compression check passed"
 tar -tjf "$ARCHIVE" > "$WORK_DIR/archive.list"
-
+echo "Russian TTS archive entries:"
+sed -n '1,25p' "$WORK_DIR/archive.list"
 for FILE in "$MODEL/ru_RU-denis-medium.onnx" "$MODEL/tokens.txt" "$MODEL/MODEL_CARD"; do
-  grep -Fx "$FILE" "$WORK_DIR/archive.list" >/dev/null
+  if ! grep -Fx "$FILE" "$WORK_DIR/archive.list" >/dev/null; then
+    echo "Required Russian TTS file missing from archive: $FILE" >&2
+    exit 1
+  fi
 done
+echo "Russian TTS archive contents verified"
 tar -xjf "$ARCHIVE" -C "$WORK_DIR" --no-same-owner --no-same-permissions \
   "$MODEL/ru_RU-denis-medium.onnx" "$MODEL/tokens.txt" "$MODEL/MODEL_CARD"
 SOURCE_DIR="$WORK_DIR/$MODEL"
