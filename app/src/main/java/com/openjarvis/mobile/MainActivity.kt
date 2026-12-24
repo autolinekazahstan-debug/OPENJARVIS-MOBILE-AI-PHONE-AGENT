@@ -149,7 +149,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                         }
                         Spacer(Modifier.height(10.dp))
                         Text(
-                            if (assistantLanguage == "kk") "Қазақша жауаптар үшін APK құрамындағы офлайн дауыс қолданылады. Қазіргі офлайн ASR моделі әзірге тек орыс тілін таниды." else "Выбери язык голосовых ответов. Русское офлайн-распознавание уже встроено; казахское распознавание пока не подключено.",
+                            if (assistantLanguage == "kk") "Қазақша сөйлеуді тану үшін APK құрамындағы Whisper офлайн-моделі қолданылады." else "Выбери язык ответов и распознавания. Для русского работает Zipformer, для казахского — отдельная офлайн-модель Whisper.",
                             color = Color(0xFFA7C5C8), fontSize = 12.sp
                         )
                         Spacer(Modifier.height(18.dp))
@@ -258,7 +258,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                         Spacer(Modifier.height(22.dp))
                         Text("ГОЛОСОВОЕ УПРАВЛЕНИЕ БЕЗ КЛЮЧЕЙ", color = Color(0xFF55DFD2), fontSize = 12.sp)
                         Text(
-                            "Русское распознавание и русская/казахская озвучка входят в APK. При первом запуске модели один раз копируются в память приложения, затем повторная загрузка не нужна.",
+                            "Русское и казахское распознавание, а также русская/казахская озвучка входят в APK. При первом запуске модели один раз копируются в память приложения, затем повторная загрузка не нужна.",
                             color = Color(0xFFA7C5C8),
                             fontSize = 13.sp
                         )
