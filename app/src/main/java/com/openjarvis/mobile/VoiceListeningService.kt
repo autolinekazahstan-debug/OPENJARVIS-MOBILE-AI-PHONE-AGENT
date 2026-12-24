@@ -389,8 +389,7 @@ class VoiceListeningService : Service() {
             VoiceCommandAction.STOP -> mediaKey(KeyEvent.KEYCODE_MEDIA_PAUSE, "Команда паузы отправлена активному медиаплееру")
             VoiceCommandAction.BLUETOOTH_MUSIC_OFF -> mediaKey(KeyEvent.KEYCODE_MEDIA_PAUSE, "Отправила команду паузы Bluetooth-медиасессии; прошивка может её не поддерживать")
             VoiceCommandAction.RADIO_OFF -> controlRadio(false)
-            VoiceCommandAction.HOME, VoiceCommandAction.YOUTUBE_OFF, VoiceCommandAction.NAVIGATOR_OFF ->
-                if (JarvisAccessibilityService.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_HOME)) "Возвращаюсь на главный экран" else "Включи службу специальных возможностей Jarvis"
+            VoiceCommandAction.HOME, VoiceCommandAction.YOUTUBE_OFF, VoiceCommandAction.NAVIGATOR_OFF -> returnHomeScreen()
             VoiceCommandAction.YOUTUBE_ON -> launch("com.google.android.youtube", "Открываю YouTube")
             VoiceCommandAction.TV_ON -> launchInstalledApp(
                 listOf("es.ottplayer.tv", "com.ottplayer.tv", "com.ottplayer"),
@@ -404,7 +403,7 @@ class VoiceListeningService : Service() {
                 "Zona или Лифт",
                 "Открываю приложение для фильмов"
             )
-            VoiceCommandAction.NAVIGATOR_ON -> launch("com.google.android.apps.maps", "Открываю навигатор")
+            VoiceCommandAction.NAVIGATOR_ON -> launchSelectedNavigation()
             VoiceCommandAction.CAMERA_ON -> launchCamera()
             VoiceCommandAction.CAMERA_OFF -> if (JarvisAccessibilityService.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK)) "Закрываю камеру" else "Не удалось закрыть камеру"
             VoiceCommandAction.ACCEPT -> if (JarvisAccessibilityService.clickVisibleChoice(true)) "Подтверждаю" else "Не нашла кнопку принятия"
@@ -495,6 +494,31 @@ class VoiceListeningService : Service() {
         val intent = packageManager.getLaunchIntentForPackage(packageName) ?: return "Приложение не найдено"
         return runCatching { intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); startActivity(intent); message }
             .getOrElse { "Android не разрешил открыть приложение" }
+    }
+
+    /** Opens Android's HOME activity directly; this basic navigation must not require Accessibility access. */
+    private fun returnHomeScreen(): String {
+        val homeIntent = Intent(Intent.ACTION_MAIN)
+            .addCategory(Intent.CATEGORY_HOME)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        return runCatching {
+            startActivity(homeIntent)
+            "Возвращаюсь на главный экран"
+        }.getOrElse {
+            "Android не разрешил открыть главный экран"
+        }
+    }
+
+    private fun launchSelectedNavigation(): String {
+        val selectedId = getSharedPreferences("car_jarvis_settings", MODE_PRIVATE)
+            .getString("navigation_app", "google_maps") ?: "google_maps"
+        val option = NavigationAppCatalog.get(selectedId)
+        return launchInstalledApp(
+            option.packageNames,
+            option.launcherLabels,
+            option.label,
+            "Открываю ${option.label}"
+        )
     }
 
     private fun launchCamera(): String {
