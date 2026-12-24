@@ -22,6 +22,8 @@ import com.k2fsa.sherpa.onnx.Vad
 import com.k2fsa.sherpa.onnx.VadModelConfig
 import com.openjarvis.mobile.voice.WakeWordSessionController
 import java.io.File
+import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -40,6 +42,8 @@ class VoiceListeningService : Service() {
     }
 
     private val running = AtomicBoolean(false)
+    private val utteranceQueue = ArrayBlockingQueue<FloatArray>(3)
+    private var utteranceWorker: Thread? = null
     private var worker: Thread? = null
     private var recorder: AudioRecord? = null
     private var audioRouter: BluetoothAudioRouter? = null
@@ -178,6 +182,18 @@ class VoiceListeningService : Service() {
                 acquire()
             }
             audio.startRecording()
+            utteranceWorker = Thread({
+                while (running.get() || utteranceQueue.isNotEmpty()) {
+                    try {
+                        val utterance = utteranceQueue.poll(200, TimeUnit.MILLISECONDS) ?: continue
+                        if (running.get()) processUtterance(utterance)
+                    } catch (_: InterruptedException) {
+                        if (!running.get()) break
+                    } catch (error: Throwable) {
+                        updateNotification("Ошибка распознавания: ${error.message ?: "ASR"}")
+                    }
+                }
+            }, "JarvisAsrWorker").also { it.start() }
             updateNotification("Слушаю слово «Джарвис» · ${audioRouter?.currentRouteDescription() ?: "микрофон телефона"}")
             val pcm = ShortArray(FRAME_SIZE)
             while (running.get()) {
@@ -203,15 +219,26 @@ class VoiceListeningService : Service() {
                 while (!activeVad.empty() && running.get()) {
                     val speech = activeVad.front().samples
                     activeVad.pop()
-                    if (speech.isNotEmpty()) processUtterance(speech)
+                    if (speech.isNotEmpty()) {
+                        // Never run offline ASR on the AudioRecord thread. If decoding is
+                        // slower than real time, retain only the newest short backlog.
+                        if (!utteranceQueue.offer(speech)) {
+                            utteranceQueue.poll()
+                            utteranceQueue.offer(speech)
+                        }
+                    }
                 }
             }
         } catch (error: Throwable) {
             updateNotification("Ошибка голосового режима: ${error.message ?: "неизвестно"}")
         } finally {
+            running.set(false)
+            utteranceQueue.clear()
+            utteranceWorker?.interrupt()
+            runCatching { utteranceWorker?.join(2_000L) }
+            utteranceWorker = null
             if (::overlay.isInitialized) overlay.hide()
             releaseAudio()
-            running.set(false)
             stopSelf()
         }
     }
@@ -657,6 +684,8 @@ class VoiceListeningService : Service() {
 
     private fun stopListening() {
         running.set(false)
+        utteranceQueue.clear()
+        utteranceWorker?.interrupt()
         runCatching { recorder?.stop() }
     }
 
