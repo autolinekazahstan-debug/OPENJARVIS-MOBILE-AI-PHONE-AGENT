@@ -6,7 +6,8 @@ import android.media.AudioFormat
 import android.media.AudioTrack
 
 /**
- * Locally generated, original two-tone wake acknowledgement.
+ * Locally generated, original two-pulse wake acknowledgement.
+ * Two distinct short beeps make it clear that Jarvis has heard the wake word.
  * Playback is asynchronous so the microphone/session worker is not blocked.
  */
 object JarvisWakeChime {
@@ -19,17 +20,23 @@ object JarvisWakeChime {
         val volume = WakeChimeVolumePolicy.normalize(prefs.getFloat("wake_chime_volume", 0.7f))
 
         val sampleRate = if (bluetoothCommunication) 16000 else 22050
-        val durationMs = 260
-        val samples = ShortArray(sampleRate * durationMs / 1000)
+        val beepDurationSeconds = 0.105
+        val gapSeconds = 0.075
+        val secondBeepStart = beepDurationSeconds + gapSeconds
+        val totalDurationSeconds = secondBeepStart + beepDurationSeconds + 0.045
+        val samples = ShortArray((sampleRate * totalDurationSeconds).toInt())
         for (i in samples.indices) {
             val time = i.toDouble() / sampleRate
-            val frequency = if (time < 0.115) 660.0 else 880.0
-            val localTime = if (time < 0.115) time else time - 0.115
-            val fadeIn = (localTime / 0.012).coerceIn(0.0, 1.0)
-            val fadeOut = ((durationMs / 1000.0 - time) / 0.035).coerceIn(0.0, 1.0)
+            val inFirstBeep = time in 0.0 until beepDurationSeconds
+            val inSecondBeep = time >= secondBeepStart && time < secondBeepStart + beepDurationSeconds
+            if (!inFirstBeep && !inSecondBeep) continue
+            val localTime = if (inFirstBeep) time else time - secondBeepStart
+            val fadeIn = (localTime / 0.009).coerceIn(0.0, 1.0)
+            val fadeOut = ((beepDurationSeconds - localTime) / 0.025).coerceIn(0.0, 1.0)
             val envelope = minOf(fadeIn, fadeOut)
-            samples[i] = (kotlin.math.sin(2.0 * Math.PI * frequency * time) *
-                Short.MAX_VALUE * 0.22 * volume * envelope).toInt().toShort()
+            val frequency = if (inFirstBeep) 740.0 else 880.0
+            samples[i] = (kotlin.math.sin(2.0 * Math.PI * frequency * localTime) *
+                Short.MAX_VALUE * 0.24 * volume * envelope).toInt().toShort()
         }
 
         val attributes = AudioAttributes.Builder()
