@@ -264,15 +264,32 @@ class VoiceListeningService : Service() {
                 val localeResult = system.setLanguage(if (kazakh) java.util.Locale("kk", "KZ") else java.util.Locale("ru", "RU"))
                 val selectedVoiceName = prefs.getString("system_voice_name", "") ?: ""
                 val expectedLanguage = if (kazakh) "kk" else "ru"
-                system.voices?.firstOrNull { it.name == selectedVoiceName && it.locale.language == expectedLanguage }
-                    ?.let { system.voice = it }
-                system.setSpeechRate(speed)
-                system.setPitch(pitch)
+                val languageVoices = system.voices.orEmpty().filter { it.locale.language == expectedLanguage }
+                val selectedVoice = languageVoices.firstOrNull { it.name == selectedVoiceName }
                 if (localeResult == android.speech.tts.TextToSpeech.LANG_MISSING_DATA ||
                     localeResult == android.speech.tts.TextToSpeech.LANG_NOT_SUPPORTED) {
-                    updateNotification(if (kazakh) "Бұл құрылғыда қазақша TTS дауысы жоқ" else "На устройстве нет русского голоса TTS")
+                    if (!kazakh && offline?.isReady() == true) {
+                        prefs.edit().putString("voice_profile", "piper").apply()
+                        updateNotification("Русский голос Android недоступен · переключаюсь на JARVIS Classic")
+                        offline.speak(text, speed, bluetoothCommunication)
+                    } else {
+                        updateNotification(if (kazakh) "Бұл құрылғыда қазақша TTS дауысы жоқ" else "На устройстве нет русского голоса TTS и офлайн-голос не установлен")
+                    }
                     return
                 }
+                if (selectedVoiceName.isNotBlank() && selectedVoice == null) {
+                    if (!kazakh && offline?.isReady() == true) {
+                        prefs.edit().putString("voice_profile", "piper").apply()
+                        updateNotification("Сохранённый голос Android больше недоступен · переключаюсь на JARVIS Classic")
+                        offline.speak(text, speed, bluetoothCommunication)
+                    } else {
+                        updateNotification("Сохранённый голос недоступен. Выбери другой голос в настройках.")
+                    }
+                    return
+                }
+                (selectedVoice ?: languageVoices.firstOrNull())?.let { system.voice = it }
+                system.setSpeechRate(speed)
+                system.setPitch(pitch)
                 val completed = java.util.concurrent.CountDownLatch(1)
                 val utteranceId = "car-jarvis-${android.os.SystemClock.elapsedRealtime()}"
                 system.setOnUtteranceProgressListener(object : android.speech.tts.UtteranceProgressListener() {
