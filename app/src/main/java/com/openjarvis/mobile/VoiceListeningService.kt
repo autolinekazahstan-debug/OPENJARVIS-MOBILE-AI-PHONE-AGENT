@@ -46,6 +46,7 @@ class VoiceListeningService : Service() {
     private var vad: Vad? = null
     private var asr: SherpaOfflineAsr? = null
     private var tts: SherpaOfflineTts? = null
+    private var kazakhTts: SherpaKazakhOfflineTts? = null
     private var wakeController: WakeWordSessionController? = null
     private var wakeLock: PowerManager.WakeLock? = null
     private var systemTts: android.speech.tts.TextToSpeech? = null
@@ -99,6 +100,10 @@ class VoiceListeningService : Service() {
             overlay = JarvisOverlayController(applicationContext)
             asr = SherpaOfflineAsr(applicationContext)
             tts = SherpaOfflineTts(applicationContext)
+            kazakhTts = SherpaKazakhOfflineTts(applicationContext).also { voice ->
+                // A missing asset in a local development build must not stop Russian listening.
+                runCatching { voice.installBundledModel() }
+            }
             if (asr?.isReady() != true) {
                 updateNotification("Встроенная русская модель не найдена. Переустанови приложение")
                 stopListening()
@@ -249,7 +254,10 @@ class VoiceListeningService : Service() {
             val selectedProfile = prefs.getString("voice_profile", "piper") ?: "piper"
             val speed = prefs.getFloat("voice_speed", 1.0f).coerceIn(0.8f, 1.2f)
             val pitch = prefs.getFloat("voice_pitch", 0.92f).coerceIn(0.75f, 1.15f)
-            if (!kazakh && selectedProfile == "piper" && offline?.isReady() == true) {
+            val kazakhOffline = kazakhTts
+            if (kazakh && kazakhOffline?.isReady() == true) {
+                kazakhOffline.speak(text, speed, bluetoothCommunication)
+            } else if (!kazakh && selectedProfile == "piper" && offline?.isReady() == true) {
                 offline?.speak(text, speed, bluetoothCommunication)
             } else {
                 val system = systemTts
@@ -635,6 +643,8 @@ class VoiceListeningService : Service() {
         asr = null
         tts?.close()
         tts = null
+        kazakhTts?.close()
+        kazakhTts = null
         if (Build.VERSION.SDK_INT >= 24) {
             stopForeground(STOP_FOREGROUND_REMOVE)
         } else {
