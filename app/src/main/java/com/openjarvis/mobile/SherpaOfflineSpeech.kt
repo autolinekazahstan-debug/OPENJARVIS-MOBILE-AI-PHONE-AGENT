@@ -220,7 +220,7 @@ class SherpaOfflineTts(context: Context) {
         val voice = java.io.File(modelDir, "ru_RU-denis-medium.onnx")
         val tokens = java.io.File(modelDir, "tokens.txt")
         val modelCard = java.io.File(modelDir, "MODEL_CARD")
-        if (!voice.isFile || voice.length() != 63_221_984L || !tokens.isFile || tokens.length() <= 1000L || !modelCard.isFile) {
+        if (!voice.isFile || voice.length() != 63_149_192L || !tokens.isFile || tokens.length() <= 1000L || !modelCard.isFile) {
             return false
         }
         val license = runCatching { modelCard.readText(Charsets.UTF_8) }.getOrDefault("")
@@ -243,7 +243,7 @@ class SherpaOfflineTts(context: Context) {
                     java.io.File(tempDir, name).outputStream().use { output -> input.copyTo(output) }
                 }
             }
-            check(java.io.File(tempDir, "ru_RU-denis-medium.onnx").length() == 63_221_984L) {
+            check(java.io.File(tempDir, "ru_RU-denis-medium.onnx").length() == 63_149_192L) {
                 "Встроенная модель русского голоса имеет неверный размер"
             }
             check(java.io.File(tempDir, "tokens.txt").length() > 1000L) { "Не найдены токены русского голоса" }
