@@ -150,13 +150,24 @@ class VoiceListeningService : Service() {
                 SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT
             )
             check(minBuffer > 0) { "Устройство не поддерживает запись 16 кГц" }
+            // Use speech-optimized capture on the phone. Reserve VOICE_COMMUNICATION
+            // for an actually selected Bluetooth HFP/BLE microphone route.
+            // Some Android audio HALs apply aggressive call processing to that source,
+            // suppressing the beginning or consonants of a wake phrase.
+            val audioSource = if (audioRouter?.isBluetoothRouteActive() == true) {
+                MediaRecorder.AudioSource.VOICE_COMMUNICATION
+            } else {
+                MediaRecorder.AudioSource.VOICE_RECOGNITION
+            }
+            // Keep enough capture buffering to survive short offline-ASR decode spikes.
+            // The previous small buffer could overrun while the same worker decoded a segment.
+            val captureBufferBytes = maxOf(minBuffer * 4, SAMPLE_RATE * 2)
             val audio = AudioRecord(
-                // VOICE_COMMUNICATION follows the active HFP/BLE communication route on supported devices.
-                MediaRecorder.AudioSource.VOICE_COMMUNICATION,
+                audioSource,
                 SAMPLE_RATE,
                 AudioFormat.CHANNEL_IN_MONO,
                 AudioFormat.ENCODING_PCM_16BIT,
-                maxOf(minBuffer * 2, FRAME_SIZE * 4)
+                captureBufferBytes
             )
             check(audio.state == AudioRecord.STATE_INITIALIZED) { "Не удалось открыть микрофон" }
             recorder = audio
