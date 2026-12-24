@@ -34,6 +34,10 @@
         <package android:name="com.ts.MainUI" />
         <package android:name="ru.yandex.yandexmaps" />
         <package android:name="ru.yandex.yandexnavi" />
+        <package android:name="ru.dublgis.dgismobile" />
+        <package android:name="com.navitel" />
+        <package android:name="com.navitel.navigator" />
+        <package android:name="com.navitel.navigation" />
         <package android:name="com.waze" />
     </queries>
 
