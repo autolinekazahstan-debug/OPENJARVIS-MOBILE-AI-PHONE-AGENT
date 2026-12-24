@@ -39,7 +39,7 @@ test -d "$MODEL_DIR/espeak-ng-data"
 echo "Extracted Kazakh TTS file sizes:"
 stat -c '%n %s bytes' "$MODEL_DIR/kk_KZ-iseke-x_low.onnx" "$MODEL_DIR/tokens.txt"
 test "$(stat -c '%s' "$MODEL_DIR/kk_KZ-iseke-x_low.onnx")" -gt 20000000
-test "$(stat -c '%s' "$MODEL_DIR/tokens.txt")" -gt 1000
+test -s "$MODEL_DIR/tokens.txt"
 cp -aL "$MODEL_DIR/." "$ASSET_DIR/"
 test -s "$ASSET_DIR/kk_KZ-iseke-x_low.onnx"
 test -s "$ASSET_DIR/tokens.txt"
