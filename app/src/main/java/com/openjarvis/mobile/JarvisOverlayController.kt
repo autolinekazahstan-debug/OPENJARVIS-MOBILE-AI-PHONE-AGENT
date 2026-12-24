@@ -86,12 +86,23 @@ class JarvisOverlayController(private val context: Context) {
                 visibility = View.GONE
             }
             status = statusLine
+            val hideButton = TextView(context).apply {
+                text = "×"
+                textSize = 21f
+                gravity = Gravity.CENTER
+                setTextColor(Color.rgb(185, 192, 204))
+                contentDescription = "Временно скрыть кнопку Jarvis"
+                visibility = View.GONE
+                setOnClickListener { hide() }
+            }
             container.addView(avatar, LinearLayout.LayoutParams(dp(42), dp(42)))
             container.addView(statusLine, LinearLayout.LayoutParams(dp(174), dp(42)))
+            container.addView(hideButton, LinearLayout.LayoutParams(dp(28), dp(42)))
             container.setOnClickListener {
                 expanded = !expanded
                 statusLine.text = latestMessage
                 statusLine.visibility = if (expanded) View.VISIBLE else View.GONE
+                hideButton.visibility = if (expanded) View.VISIBLE else View.GONE
                 container.setPadding(dp(5), dp(5), if (expanded) dp(9) else dp(5), dp(5))
                 updateWindowSize(container)
             }
@@ -104,7 +115,7 @@ class JarvisOverlayController(private val context: Context) {
                 WindowManager.LayoutParams.TYPE_PHONE
             }
             val windowParams = WindowManager.LayoutParams(
-                if (expanded) dp(226) else dp(52),
+                if (expanded) dp(258) else dp(52),
                 dp(52),
                 type,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
@@ -190,7 +201,7 @@ class JarvisOverlayController(private val context: Context) {
 
     private fun updateWindowSize(view: View) {
         val lp = params ?: return
-        lp.width = if (expanded) dp(226) else dp(52)
+        lp.width = if (expanded) dp(258) else dp(52)
         runCatching { windowManager.updateViewLayout(view, lp) }
     }
 
