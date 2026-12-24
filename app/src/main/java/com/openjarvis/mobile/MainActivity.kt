@@ -195,24 +195,36 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                         )
                         Spacer(Modifier.height(12.dp))
                         Text("СИСТЕМНЫЙ ГОЛОС", color = Color(0xFF55DFD2), fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                        if (availableSystemVoices.isEmpty()) {
-                            Text("Android пока не предоставил список установленных голосов.", color = Color(0xFFA7C5C8), fontSize = 12.sp)
+                        val matchingVoices = availableSystemVoices.filter {
+                            it.locale.language == if (assistantLanguage == "kk") "kk" else "ru"
+                        }.take(8)
+                        if (matchingVoices.isEmpty()) {
+                            Text(
+                                if (assistantLanguage == "kk") "Қазақша дауыс құрылғыда орнатылмаған. Төмендегі батырмамен Android дауыс деректерін ашып көр." else "Русский голос Android не найден. Можно использовать встроенный Piper.",
+                                color = Color(0xFFA7C5C8), fontSize = 12.sp
+                            )
                         } else {
-                            availableSystemVoices.filter { it.locale.language == if (assistantLanguage == "kk") "kk" else "ru" }
-                                .take(8).forEach { voice ->
-                                    OutlinedButton(
-                                        onClick = {
-                                            selectedSystemVoice = voice.name
-                                            getSharedPreferences("car_jarvis_settings", MODE_PRIVATE).edit()
-                                                .putString("system_voice_name", voice.name)
-                                                .putString("voice_profile", "system")
-                                                .apply()
-                                            statusText = "Выбран голос Android: " + voice.name
-                                        },
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) { Text((if (selectedSystemVoice == voice.name) "✓ " else "") + voice.locale.displayName + " · " + voice.name) }
-                                }
+                            matchingVoices.forEach { voice ->
+                                OutlinedButton(
+                                    onClick = {
+                                        selectedSystemVoice = voice.name
+                                        getSharedPreferences("car_jarvis_settings", MODE_PRIVATE).edit()
+                                            .putString("system_voice_name", voice.name)
+                                            .putString("voice_profile", "system")
+                                            .apply()
+                                        statusText = "Выбран голос Android: " + voice.name
+                                    },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) { Text((if (selectedSystemVoice == voice.name) "✓ " else "") + voice.locale.displayName + " · " + voice.name) }
+                            }
                         }
+                        OutlinedButton(
+                            onClick = {
+                                runCatching { startActivity(Intent(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA)) }
+                                    .onFailure { statusText = "Не удалось открыть установку голосовых данных Android" }
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("УСТАНОВИТЬ / ОБНОВИТЬ ГОЛОСОВЫЕ ДАННЫЕ") }
                         Text("СКОРОСТЬ РЕЧИ", color = Color(0xFFA7C5C8), fontSize = 12.sp)
                         Slider(value = voiceSpeed, onValueChange = { voiceSpeed = it }, valueRange = 0.8f..1.2f,
                             onValueChangeFinished = { getSharedPreferences("car_jarvis_settings", MODE_PRIVATE).edit().putFloat("voice_speed", voiceSpeed).apply() })
@@ -832,7 +844,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         val profile = prefs.getString("voice_profile", "piper") ?: "piper"
         val speed = prefs.getFloat("voice_speed", 1.0f).coerceIn(0.8f, 1.2f)
         val pitch = prefs.getFloat("voice_pitch", 0.92f).coerceIn(0.75f, 1.15f)
-        if (profile == "piper" && offlineTts.isReady()) {
+        if (assistantLanguage != "kk" && profile == "piper" && offlineTts.isReady()) {
             Thread {
                 val spoken = runCatching { offlineTts.speak(message, speed) }.isSuccess
                 if (!spoken) mainHandler.post { speakWithSystemTts(message, speed, pitch) }
