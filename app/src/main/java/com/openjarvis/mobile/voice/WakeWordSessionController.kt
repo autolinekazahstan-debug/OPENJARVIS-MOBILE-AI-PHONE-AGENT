@@ -20,6 +20,7 @@ class WakeWordSessionController(
     }
     data class Event(val type: EventType, val command: String? = null)
 
+    @get:Synchronized
     var state: State = State.IDLE
         private set
     private var inactivityDeadlineMs: Long = 0L
@@ -34,6 +35,7 @@ class WakeWordSessionController(
         require(commandWindowMs > 0L) { "Inactivity window must be positive" }
     }
 
+    @Synchronized
     fun onUtterance(
         phrase: String,
         nowMs: Long,
@@ -80,10 +82,12 @@ class WakeWordSessionController(
         }
     }
 
+    @Synchronized
     fun tick(nowMs: Long): Event =
         if (expireIfNeeded(nowMs)) Event(EventType.COMMAND_WINDOW_EXPIRED)
         else Event(if (state == State.WAITING_FOR_COMMAND) EventType.WAITING else EventType.IGNORED)
 
+    @Synchronized
     fun reset() {
         state = State.IDLE
         inactivityDeadlineMs = 0L
