@@ -59,6 +59,24 @@ class VoiceCommandNormalizerTest {
     }
 
     @Test
+    fun naturalNavigationPhrasesResolveToNavigatorAction() {
+        listOf(
+            "Включить навигацию",
+            "Включи навигацию",
+            "Открой навигацию",
+            "Запусти навигацию",
+            "Навигаторды қос",
+            "Навигацияны қос"
+        ).forEach { phrase ->
+            assertEquals(
+                "Navigation phrase failed: $phrase",
+                VoiceCommandAction.NAVIGATOR_ON,
+                VoiceCommandRouter.resolve(VoiceCommandNormalizer.normalize(phrase))
+            )
+        }
+    }
+
+    @Test
     fun homeScreenAndDesktopPhrasesResolveToHomeAction() {
         listOf(
             "Главный экран",
