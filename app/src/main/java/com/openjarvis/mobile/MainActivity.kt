@@ -219,13 +219,6 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                                 ) { Text((if (selectedSystemVoice == voice.name) "✓ " else "") + voice.locale.displayName + " · " + voice.name) }
                             }
                         }
-                        OutlinedButton(
-                            onClick = {
-                                runCatching { startActivity(Intent(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA)) }
-                                    .onFailure { statusText = "Не удалось открыть установку голосовых данных Android" }
-                            },
-                            modifier = Modifier.fillMaxWidth()
-                        ) { Text("УСТАНОВИТЬ / ОБНОВИТЬ ГОЛОСОВЫЕ ДАННЫЕ") }
                         Text("СКОРОСТЬ РЕЧИ", color = Color(0xFFA7C5C8), fontSize = 12.sp)
                         Slider(value = voiceSpeed, onValueChange = { voiceSpeed = it }, valueRange = 0.8f..1.2f,
                             onValueChangeFinished = { getSharedPreferences("car_jarvis_settings", MODE_PRIVATE).edit().putFloat("voice_speed", voiceSpeed).apply() })
