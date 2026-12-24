@@ -17,59 +17,25 @@ test "$(stat -c '%s' "$ARCHIVE")" = "116204861"
 bzip2 -t "$ARCHIVE"
 tar -tjf "$ARCHIVE" > "$WORK_DIR/archive.list"
 
-# Pin the official release checksum manifest itself. The manifest lists extracted
-# model files, not the .tar.bz2 archive, so verify the ONNX payloads after extraction.
+echo "Downloading official Sherpa-ONNX SHA-256 manifest..."
 curl --fail --location --retry 3 --retry-delay 2 --output "$WORK_DIR/checksum.txt" "$CHECKSUM_URL"
 
-# Resolve model paths from the archive listing instead of assuming a fixed
-# top-level directory. Release archives may include a leading "./" component.
-ENCODER_PATH="$(grep -E '(^|/)tiny-encoder.int8.onnx
-
-test "$(stat -c '%s' "$MODEL_DIR/tiny-encoder.int8.onnx")" -gt 5000000
-test "$(stat -c '%s' "$MODEL_DIR/tiny-decoder.int8.onnx")" -gt 20000000
-test "$(stat -c '%s' "$MODEL_DIR/tiny-tokens.txt")" -gt 100000
-
-cp "$MODEL_DIR/tiny-encoder.int8.onnx" "$ASSET_DIR/"
-cp "$MODEL_DIR/tiny-decoder.int8.onnx" "$ASSET_DIR/"
-cp "$MODEL_DIR/tiny-tokens.txt" "$ASSET_DIR/"
-echo "Bundled Kazakh Whisper-tiny ONNX ASR assets:"
-du -sh "$ASSET_DIR"
- "$WORK_DIR/archive.list" | head -n 1)"
-DECODER_PATH="$(grep -E '(^|/)tiny-decoder.int8.onnx
-
-test "$(stat -c '%s' "$MODEL_DIR/tiny-encoder.int8.onnx")" -gt 5000000
-test "$(stat -c '%s' "$MODEL_DIR/tiny-decoder.int8.onnx")" -gt 20000000
-test "$(stat -c '%s' "$MODEL_DIR/tiny-tokens.txt")" -gt 100000
-
-cp "$MODEL_DIR/tiny-encoder.int8.onnx" "$ASSET_DIR/"
-cp "$MODEL_DIR/tiny-decoder.int8.onnx" "$ASSET_DIR/"
-cp "$MODEL_DIR/tiny-tokens.txt" "$ASSET_DIR/"
-echo "Bundled Kazakh Whisper-tiny ONNX ASR assets:"
-du -sh "$ASSET_DIR"
- "$WORK_DIR/archive.list" | head -n 1)"
-TOKENS_PATH="$(grep -E '(^|/)tiny-tokens.txt
-
-test "$(stat -c '%s' "$MODEL_DIR/tiny-encoder.int8.onnx")" -gt 5000000
-test "$(stat -c '%s' "$MODEL_DIR/tiny-decoder.int8.onnx")" -gt 20000000
-test "$(stat -c '%s' "$MODEL_DIR/tiny-tokens.txt")" -gt 100000
-
-cp "$MODEL_DIR/tiny-encoder.int8.onnx" "$ASSET_DIR/"
-cp "$MODEL_DIR/tiny-decoder.int8.onnx" "$ASSET_DIR/"
-cp "$MODEL_DIR/tiny-tokens.txt" "$ASSET_DIR/"
-echo "Bundled Kazakh Whisper-tiny ONNX ASR assets:"
-du -sh "$ASSET_DIR"
- "$WORK_DIR/archive.list" | head -n 1)"
+# Resolve the three required model paths from the actual archive listing.
+ENCODER_PATH="$(grep -E '(^|/)tiny-encoder.int8.onnx$' "$WORK_DIR/archive.list" | head -n 1 || true)"
+DECODER_PATH="$(grep -E '(^|/)tiny-decoder.int8.onnx$' "$WORK_DIR/archive.list" | head -n 1 || true)"
+TOKENS_PATH="$(grep -E '(^|/)tiny-tokens.txt$' "$WORK_DIR/archive.list" | head -n 1 || true)"
 test -n "$ENCODER_PATH" || { echo "Missing tiny-encoder.int8.onnx in archive"; exit 1; }
 test -n "$DECODER_PATH" || { echo "Missing tiny-decoder.int8.onnx in archive"; exit 1; }
 test -n "$TOKENS_PATH" || { echo "Missing tiny-tokens.txt in archive"; exit 1; }
-ROOT="$(dirname "$ENCODER_PATH")"
-test "$ROOT" = "$(dirname "$DECODER_PATH")"
-test "$ROOT" = "$(dirname "$TOKENS_PATH")"
-echo "Whisper archive model directory: $ROOT"
+
+MODEL_DIR="$WORK_DIR/$(dirname "$ENCODER_PATH")"
+test "$(dirname "$ENCODER_PATH")" = "$(dirname "$DECODER_PATH")"
+test "$(dirname "$ENCODER_PATH")" = "$(dirname "$TOKENS_PATH")"
+echo "Whisper archive model directory: $(dirname "$ENCODER_PATH")"
 
 tar -xjf "$ARCHIVE" -C "$WORK_DIR" --no-same-owner --no-same-permissions "$ENCODER_PATH" "$DECODER_PATH" "$TOKENS_PATH"
-MODEL_DIR="$WORK_DIR/$ROOT"
 
+# Verify each extracted payload against the official release manifest.
 for FILE in tiny-encoder.int8.onnx tiny-decoder.int8.onnx tiny-tokens.txt; do
   echo "Verifying official SHA-256 entry for $FILE..."
   grep -E "[[:space:]]$FILE$" "$WORK_DIR/checksum.txt" > "$WORK_DIR/$FILE.checksum.source" || {
