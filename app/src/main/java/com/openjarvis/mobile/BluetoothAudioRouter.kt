@@ -99,6 +99,7 @@ class BluetoothAudioRouter(
     fun awaitLegacySco(timeoutMs: Long = 5_000L): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) initialRouteWaitConsumed = true
         if (!bluetoothRouteRequested) return false
+
         val deadline = android.os.SystemClock.elapsedRealtime() + timeoutMs
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             while (started && android.os.SystemClock.elapsedRealtime() < deadline) {
@@ -118,25 +119,28 @@ class BluetoothAudioRouter(
             }
             return false
         }
-        while (started && android.os.SystemClock.elapsedRealtime() < deadline) {
-            if (audioManager.isBluetoothScoOn) {
-                onRouteChanged("Bluetooth-гарнитура · микрофон HFP активен")
-                return true
+
+        if (!legacyWaitInProgress.compareAndSet(false, true)) return audioManager.isBluetoothScoOn
+        try {
+            while (started && android.os.SystemClock.elapsedRealtime() < deadline) {
+                if (audioManager.isBluetoothScoOn) {
+                    onRouteChanged("Bluetooth-гарнитура · микрофон HFP активен")
+                    return true
+                }
+                try {
+                    Thread.sleep(100L)
+                } catch (_: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                    return false
+                }
             }
-            try {
-                Thread.sleep(100L)
-            } catch (_: InterruptedException) {
-                Thread.currentThread().interrupt()
-                return false
+            if (started && !audioManager.isBluetoothScoOn) {
+                onRouteChanged("Bluetooth-микрофон не ответил · использую микрофон телефона")
+                runCatching { audioManager.stopBluetoothSco() }
+                bluetoothRouteRequested = false
+                restoreModeIfOwned()
             }
-        }
-        if (started && !audioManager.isBluetoothScoOn) {
-            onRouteChanged("Bluetooth-микрофон не ответил · использую микрофон телефона")
-            runCatching { audioManager.stopBluetoothSco() }
-            bluetoothRouteRequested = false
-            restoreModeIfOwned()
-        }
-        return false
+            return false
         } finally {
             legacyWaitInProgress.set(false)
         }
