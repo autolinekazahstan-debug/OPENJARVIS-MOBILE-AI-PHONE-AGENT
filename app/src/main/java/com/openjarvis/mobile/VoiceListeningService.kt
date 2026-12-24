@@ -235,7 +235,7 @@ class VoiceListeningService : Service() {
                 // Ignore the assistant's own wake chime while it is playing.
                 speaking = true
                 runCatching {
-                    JarvisWakeChime.play(this, bluetoothCommunication = audioRouter?.isBluetoothRouteActive() == true) {
+                    JarvisWakeChime.play(this, respectPreference = false, bluetoothCommunication = audioRouter?.isBluetoothRouteActive() == true) {
                         Thread { speak(greeting) }.start()
                     }
                 }.onFailure {
