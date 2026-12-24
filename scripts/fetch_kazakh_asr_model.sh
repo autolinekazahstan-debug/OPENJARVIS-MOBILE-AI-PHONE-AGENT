@@ -33,8 +33,9 @@ tar -xjf "$ARCHIVE" -C "$WORK_DIR" --no-same-owner --no-same-permissions "$ROOT/
 MODEL_DIR="$WORK_DIR/$ROOT"
 
 for FILE in tiny-encoder.int8.onnx tiny-decoder.int8.onnx tiny-tokens.txt; do
-  grep -E "[[:space:]]$FILE$" "$WORK_DIR/checksum.txt" > "$WORK_DIR/$FILE.checksum"
-  test "$(wc -l < "$WORK_DIR/$FILE.checksum")" -eq 1
+  grep -E "[[:space:]]$FILE$" "$WORK_DIR/checksum.txt" > "$WORK_DIR/$FILE.checksum.source"
+  test "$(wc -l < "$WORK_DIR/$FILE.checksum.source")" -eq 1
+  awk -v file="$FILE" '{ print $1 "  " file }' "$WORK_DIR/$FILE.checksum.source" > "$WORK_DIR/$FILE.checksum"
   (cd "$MODEL_DIR" && sha256sum --check "$WORK_DIR/$FILE.checksum")
 done
 
