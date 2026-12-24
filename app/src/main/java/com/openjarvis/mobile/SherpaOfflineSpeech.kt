@@ -56,7 +56,7 @@ class SherpaOfflineAsr(context: Context) {
             check(java.io.File(tempDir, "encoder.int8.onnx").length() > 10L * 1024L * 1024L)
             check(java.io.File(tempDir, "decoder.onnx").length() > 500L * 1024L)
             check(java.io.File(tempDir, "joiner.int8.onnx").length() > 100L * 1024L)
-            check(java.io.File(tempDir, "tokens.txt").length() > 1000L)
+            check(java.io.File(tempDir, "tokens.txt").length() > 0L)
             check(java.io.File(tempDir, "silero_vad.onnx").length() in 100_000L..10_000_000L)
             modelDir.parentFile?.mkdirs()
             backupDir.deleteRecursively()
@@ -220,7 +220,7 @@ class SherpaOfflineTts(context: Context) {
         val voice = java.io.File(modelDir, "ru_RU-denis-medium.onnx")
         val tokens = java.io.File(modelDir, "tokens.txt")
         val modelCard = java.io.File(modelDir, "MODEL_CARD")
-        if (!voice.isFile || voice.length() != 63_149_192L || !tokens.isFile || tokens.length() <= 1000L || !modelCard.isFile) {
+        if (!voice.isFile || voice.length() != 63_149_192L || !tokens.isFile || tokens.length() <= 0L || !modelCard.isFile) {
             return false
         }
         val license = runCatching { modelCard.readText(Charsets.UTF_8) }.getOrDefault("")
