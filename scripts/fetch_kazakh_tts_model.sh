@@ -20,11 +20,12 @@ curl --fail --location --retry 3 --retry-delay 2 --output "$ARCHIVE" "$URL"
 }
 echo "$EXPECTED_SHA256  $ARCHIVE" | sha256sum --check -
 bzip2 -t "$ARCHIVE"
+tar -tjf "$ARCHIVE" > "$WORK_DIR/archive.list"
 
 for FILE in "$ROOT/kk_KZ-iseke-x_low.onnx" "$ROOT/tokens.txt"; do
-  tar -tjf "$ARCHIVE" | grep -Fx "$FILE" >/dev/null
+  grep -Fx "$FILE" "$WORK_DIR/archive.list" >/dev/null
 done
-tar -tjf "$ARCHIVE" | grep -E "^$ROOT/espeak-ng-data/" >/dev/null
+grep -E "^$ROOT/espeak-ng-data/" "$WORK_DIR/archive.list" >/dev/null
 
 tar -xjf "$ARCHIVE" -C "$WORK_DIR" --no-same-owner --no-same-permissions
 MODEL_DIR="$WORK_DIR/$ROOT"
