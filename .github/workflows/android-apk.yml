@@ -11,6 +11,7 @@ on:
       - "app/src/test/**"
       - "app/build.gradle.kts"
       - "scripts/**"
+      - "scripts/**"
       - "gradle/libs.versions.toml"
   push:
     branches:
