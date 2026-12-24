@@ -10,10 +10,10 @@ internal object NavigationAppCatalog {
     )
 
     val options = listOf(
-        Option("google_maps", "Google Карты", listOf("com.google.android.apps.maps"), listOf("Google Maps", "Карты")),
+        Option("google_maps", "Google Карты", listOf("com.google.android.apps.maps"), listOf("Google Maps", "Google Карты", "Карты")),
         Option("yandex_navigator", "Яндекс Навигатор", listOf("ru.yandex.yandexnavi"), listOf("Яндекс Навигатор", "Yandex Navigator")),
         Option("2gis", "2ГИС", listOf("ru.dublgis.dgismobile"), listOf("2ГИС", "2GIS")),
-        Option("navitel", "Navitel", listOf("com.navitel", "com.navitel.navigator", "com.navitel.navigation"), listOf("Navitel", "Навител")),
+        Option("navitel", "Navitel", listOf("com.navitel", "com.navitel.navigator", "com.navitel.navigation"), listOf("Navitel", "Navitel Navigator", "Навител", "Навител Навигатор")),
         Option("maxi", "Maxi", emptyList(), listOf("Maxi", "Maxi Navigator", "Maxi Навигатор"))
     )
 
