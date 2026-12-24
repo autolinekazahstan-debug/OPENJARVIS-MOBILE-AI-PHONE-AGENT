@@ -222,10 +222,11 @@ class VoiceListeningService : Service() {
                     if (speech.isNotEmpty()) {
                         // Never run offline ASR on the AudioRecord thread. If decoding is
                         // slower than real time, retain only the newest short backlog.
-                        if (!utteranceQueue.offer(speech)) {
-                            utteranceQueue.poll()
-                            utteranceQueue.offer(speech)
-                        }
+                        // Keep queued speech in chronological order. The oldest
+                        // segment may contain the wake phrase; evicting it in favor of
+                        // newer speech can make the assistant miss "Привет, Джарвис".
+                        // If offline ASR is saturated, drop the newest segment instead.
+                        utteranceQueue.offer(speech)
                     }
                 }
             }
