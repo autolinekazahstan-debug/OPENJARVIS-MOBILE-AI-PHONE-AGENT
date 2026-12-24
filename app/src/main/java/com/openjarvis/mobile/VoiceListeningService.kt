@@ -191,9 +191,7 @@ class VoiceListeningService : Service() {
                 val now = android.os.SystemClock.elapsedRealtime()
                 val sessionEvent = wakeController?.tick(now)
                 if (sessionEvent?.type == WakeWordSessionController.EventType.COMMAND_WINDOW_EXPIRED) {
-                    overlay.update(if (isKazakh()) "«Джарвис» сөзін күтемін" else "Ожидаю обращение «Джарвис»")
-                    updateNotification(if (isKazakh()) "«Джарвис» сөзін күтемін" else "Слушаю слово «Джарвис»")
-                    speak(if (isKazakh()) "Сау болыңыз, мырза." else "До свидания, сэр.")
+                    returnToWakeStandby()
                 }
                 val frame = FloatArray(FRAME_SIZE) { pcm[it] / 32768.0f }
                 if (speaking) {
@@ -218,6 +216,18 @@ class VoiceListeningService : Service() {
         }
     }
 
+    /**
+     * End only the current command session. The foreground service and microphone
+     * capture loop deliberately remain alive so a new wake phrase works hands-free.
+     */
+    private fun returnToWakeStandby() {
+        wakeController?.reset()
+        val status = if (isKazakh()) "«Джарвис» сөзін күтемін" else "Ожидаю обращение «Джарвис»"
+        if (::overlay.isInitialized) overlay.update(status)
+        updateNotification(status)
+        speak(if (isKazakh()) "Сау болыңыз, мырза." else "До свидания, сэр.")
+    }
+
     private fun processUtterance(samples: FloatArray) {
         val recognized = (if (isKazakh()) kazakhAsr?.transcribe(samples) else asr?.transcribe(samples))
             ?.trim().orEmpty()
@@ -226,10 +236,7 @@ class VoiceListeningService : Service() {
             // "Отдохни" ends only the active command session. Keep the foreground
             // microphone service, AudioRecord, VAD and ASR alive so the wake phrase
             // can start the next session without opening the app or pressing a button.
-            wakeController?.reset()
-            if (::overlay.isInitialized) overlay.update(if (isKazakh()) "«Джарвис» сөзін күтемін" else "Ожидаю обращение «Джарвис»")
-            updateNotification(if (isKazakh()) "«Джарвис» сөзін күтемін" else "Слушаю слово «Джарвис»")
-            speak(if (isKazakh()) "Сау болыңыз, мырза." else "До свидания, сэр.")
+            returnToWakeStandby()
             return
         }
         val event = wakeController?.onUtterance(
