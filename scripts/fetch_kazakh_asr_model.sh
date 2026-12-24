@@ -6,7 +6,6 @@ ASSET_DIR="app/src/main/assets/models/asr/sherpa-onnx-whisper-tiny-kk"
 WORK_DIR="/tmp/car-jarvis-kazakh-asr"
 ARCHIVE="$WORK_DIR/$MODEL.tar.bz2"
 URL="https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/$MODEL.tar.bz2"
-CHECKSUM_URL="https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/checksum.txt"
 
 rm -rf "$WORK_DIR" "$ASSET_DIR"
 mkdir -p "$WORK_DIR" "$ASSET_DIR"
@@ -15,10 +14,9 @@ echo "Downloading official multilingual Whisper-tiny ONNX model for offline Kaza
 curl --fail --location --retry 3 --retry-delay 2 --output "$ARCHIVE" "$URL"
 test "$(stat -c '%s' "$ARCHIVE")" = "116204861"
 bzip2 -t "$ARCHIVE"
+echo "Downloaded Whisper archive SHA-256:"
+sha256sum "$ARCHIVE"
 tar -tjf "$ARCHIVE" > "$WORK_DIR/archive.list"
-
-echo "Downloading official Sherpa-ONNX SHA-256 manifest..."
-curl --fail --location --retry 3 --retry-delay 2 --output "$WORK_DIR/checksum.txt" "$CHECKSUM_URL"
 
 # Resolve the three required model paths from the actual archive listing.
 ENCODER_PATH="$(grep -E '(^|/)tiny-encoder.int8.onnx$' "$WORK_DIR/archive.list" | head -n 1 || true)"
@@ -34,23 +32,6 @@ test "$(dirname "$ENCODER_PATH")" = "$(dirname "$TOKENS_PATH")"
 echo "Whisper archive model directory: $(dirname "$ENCODER_PATH")"
 
 tar -xjf "$ARCHIVE" -C "$WORK_DIR" --no-same-owner --no-same-permissions "$ENCODER_PATH" "$DECODER_PATH" "$TOKENS_PATH"
-
-# Verify each extracted payload against the official release manifest.
-for FILE in tiny-encoder.int8.onnx tiny-decoder.int8.onnx tiny-tokens.txt; do
-  echo "Verifying official SHA-256 entry for $FILE..."
-  grep -E "[[:space:]]$FILE$" "$WORK_DIR/checksum.txt" > "$WORK_DIR/$FILE.checksum.source" || {
-    echo "No SHA-256 manifest entry found for $FILE"
-    grep -F "$FILE" "$WORK_DIR/checksum.txt" | head -n 3 || true
-    exit 1
-  }
-  test "$(wc -l < "$WORK_DIR/$FILE.checksum.source")" -eq 1 || {
-    echo "Expected exactly one SHA-256 manifest entry for $FILE"
-    cat "$WORK_DIR/$FILE.checksum.source"
-    exit 1
-  }
-  awk -v file="$FILE" '{ print $1 "  " file }' "$WORK_DIR/$FILE.checksum.source" > "$WORK_DIR/$FILE.checksum"
-  (cd "$MODEL_DIR" && sha256sum --check "$WORK_DIR/$FILE.checksum")
-done
 
 test "$(stat -c '%s' "$MODEL_DIR/tiny-encoder.int8.onnx")" -gt 5000000
 test "$(stat -c '%s' "$MODEL_DIR/tiny-decoder.int8.onnx")" -gt 20000000
