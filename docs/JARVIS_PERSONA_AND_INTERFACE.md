@@ -45,8 +45,10 @@ These results prove compilation, configured asset checks and JVM tests only. The
 ### Command session timing
 - A wake phrase opens a four-minute command session; every recognized supported command refreshes the inactivity deadline.
 - During the session, accept commands without repeating «Джарвис».
-- Four minutes without a new supported command closes the session, hides the listening overlay and returns to wake-word standby.
-- Standby keeps the foreground microphone service active to hear «Джарвис»; it does not stop the microphone. The user can stop the service from its notification.
+- Four minutes without a new supported command closes only the command session, speaks «До свидания, сэр» and returns to wake-word standby.
+- Saying «Отдохни» or «До свидания, сэр» also closes only the command session. It must not stop the foreground microphone service, AudioRecord, VAD or ASR.
+- Standby keeps the foreground microphone service active and continuously accepts a fresh «Привет, Джарвис» wake phrase. A new wake phrase plays the two-tone chime and greeting, then opens a fresh four-minute command session without reopening the app.
+- The floating J button remains available during standby. The user can explicitly stop the microphone service from its notification.
 - Unknown speech does not refresh the timer.
 
 ### P0 — real-world voice reliability (not yet accepted)
