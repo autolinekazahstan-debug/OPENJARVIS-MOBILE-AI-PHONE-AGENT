@@ -137,6 +137,30 @@ class WakeWordSessionControllerTest {
     }
 
     @Test
+    fun wakePhraseRearmsAfterAssistantSaysGoodbyeAtSessionTimeout() {
+        val controller = WakeWordSessionController(commandWindowMs = 7_000L)
+        assertEquals(
+            WakeWordSessionController.EventType.WAKE_WORD_DETECTED,
+            controller.onUtterance("Привет, Джарвис", 1_000L).type
+        )
+        assertEquals(
+            WakeWordSessionController.EventType.COMMAND_WINDOW_EXPIRED,
+            controller.tick(8_000L).type
+        )
+        assertEquals(WakeWordSessionController.State.IDLE, controller.state)
+
+        // After the goodbye response finishes, the same running loop must accept a new wake phrase.
+        assertEquals(
+            WakeWordSessionController.EventType.WAKE_WORD_DETECTED,
+            controller.onUtterance("Привет, Джарвис", 9_000L).type
+        )
+        assertEquals(
+            WakeWordSessionController.EventType.COMMAND_READY,
+            controller.onUtterance("Включи музыку", 10_000L).type
+        )
+    }
+
+    @Test
     fun wakingPhraseWorksAgainAfterSessionIsResetForRest() {
         val controller = WakeWordSessionController()
         assertEquals(
