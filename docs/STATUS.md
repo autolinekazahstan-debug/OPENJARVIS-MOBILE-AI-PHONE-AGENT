@@ -1,6 +1,6 @@
 # Project status — OpenJarvis Mobile / CAR JARVIS VOICE
 
-Last reviewed: 2026-12-26. Scope: `main` plus open Draft PR #10. Items below distinguish merged implementation from branch-only work.
+Last reviewed: 2026-12-26. Scope: `main` plus open Draft PR #10; branch-only changes are not merged. Items below distinguish merged implementation from branch-only work.
 
 ## Реализовано в main
 
@@ -29,10 +29,10 @@ Last reviewed: 2026-12-26. Scope: `main` plus open Draft PR #10. Items below dis
 ## Блокеры
 
 - PR #10 remains Draft and has 151 commits / 32 changed files; it must be reviewed as a large integration, not merged wholesale without inspection.
-- The current head is `061dfa15954fa772464c95ad9205c4bba5cee5fb`; the PR description previously contained an older head SHA and needs refresh.
+- The PR head has advanced since the original CI run; latest branch CI must be confirmed against the current head. The PR description must be refreshed because its embedded head SHA and workflow links were stale.
 - Latest PR checks observed on that head passed: Android validation and APK build. The compressed workflow artifact was 228,530,818 bytes. This is not the installed APK size.
 - Kazakh ASR is multilingual Whisper-tiny with a forced `kk` language, not a Kazakh-only fine-tune. Real conversational accuracy is unverified.
-- The Kazakh TTS model is pinned by archive size and SHA-256, but its model-specific redistribution terms still need explicit confirmation from the upstream model metadata.
+- The Kazakh TTS model repository declares MIT; the model card identifies its training dataset as CC-BY-4.0. The build now verifies and packages that card. Final redistribution/attribution review remains open.
 - Bluetooth HFP/BLE microphone selection, A2DP stereo continuity, wake detection, chime audibility, TTS echo suppression and battery use have not been tested on a real head unit.
 - No physical-device or long-duration standby test has been performed in this workflow.
 
