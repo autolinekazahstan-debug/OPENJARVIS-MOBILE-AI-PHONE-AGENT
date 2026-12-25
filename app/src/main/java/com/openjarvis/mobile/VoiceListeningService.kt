@@ -15,6 +15,7 @@ import android.os.IBinder
 import android.os.PowerManager
 import android.provider.Settings
 import android.media.AudioManager
+import android.media.ToneGenerator
 import android.view.KeyEvent
 import androidx.core.app.NotificationCompat
 import com.k2fsa.sherpa.onnx.SileroVadModelConfig
@@ -193,18 +194,25 @@ class VoiceListeningService : Service() {
             speak(if (isKazakh()) "Сау болыңыз, мырза." else "До свидания, сэр.")
             return
         }
+        val wasIdle = wakeController?.state == WakeWordSessionController.State.IDLE
         val event = wakeController?.onUtterance(
             recognized,
             android.os.SystemClock.elapsedRealtime()
         ) { phrase ->
             VoiceCommandRouter.resolve(VoiceCommandNormalizer.normalize(phrase)) != null
         } ?: return
+        if (wasIdle && event.type in setOf(
+                WakeWordSessionController.EventType.WAKE_WORD_DETECTED,
+                WakeWordSessionController.EventType.COMMAND_READY
+            )) {
+            playWakeChime()
+        }
         when (event.type) {
             WakeWordSessionController.EventType.WAKE_WORD_DETECTED -> {
                 updateNotification("Активная сессия: команды без повторного обращения")
                 if (overlay.hasPermission()) overlay.show(if (isKazakh()) "Тыңдап тұрмын" else "Слушаю")
                 else updateNotification(if (isKazakh()) "Қалқымалы терезеге рұқсат беріңіз" else "Разреши отображение поверх других окон для плавающего окна")
-                speak(if (isKazakh()) "Тыңдап тұрмын" else "Слушаю")
+                speak(if (isKazakh()) "Тыңдап тұрмын, мырза." else "Слушаю вас, сэр.")
             }
             WakeWordSessionController.EventType.COMMAND_READY -> {
                 val command = event.command.orEmpty()
@@ -217,6 +225,21 @@ class VoiceListeningService : Service() {
                 updateNotification("Сессия активна — говори следующую команду")
             }
             else -> Unit
+        }
+    }
+
+    /** Short double acknowledgement on the current media route; it does not request audio focus. */
+    private fun playWakeChime() {
+        val tone = runCatching { ToneGenerator(AudioManager.STREAM_MUSIC, 70) }.getOrNull() ?: return
+        try {
+            tone.startTone(ToneGenerator.TONE_PROP_BEEP, 85)
+            Thread.sleep(125)
+            tone.startTone(ToneGenerator.TONE_PROP_BEEP, 85)
+            Thread.sleep(105)
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
+        } finally {
+            runCatching { tone.release() }
         }
     }
 
