@@ -165,7 +165,10 @@ class VoiceListeningService : Service() {
             // after the router has actually selected HFP/BLE for capture. If A2DP
             // media is active, the router keeps the communication route released and
             // we capture from the phone mic with VOICE_RECOGNITION, preserving stereo.
-            val audioSource = if (audioRouter?.isBluetoothRouteActive() == true) {
+            val audioSource = if (BluetoothAudioDevicePolicy.shouldUseCommunicationCapture(
+                    bluetoothRouteActive = audioRouter?.isBluetoothRouteActive() == true,
+                    mediaPlaybackActive = audioRouter?.isMediaPlaybackActiveNow() == true
+                )) {
                 MediaRecorder.AudioSource.VOICE_COMMUNICATION
             } else {
                 MediaRecorder.AudioSource.VOICE_RECOGNITION
