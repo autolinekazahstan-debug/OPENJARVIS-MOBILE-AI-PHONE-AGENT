@@ -41,7 +41,9 @@ The wake chime uses a non-media audio usage. This prevents Jarvis's own acknowle
 - Russian: sherpa-onnx Zipformer ASR + Silero VAD and Piper Denis TTS.
 - Kazakh ASR: multilingual sherpa-onnx Whisper-tiny INT8, configured with `language=kk` and `task=transcribe`. It is not a Kazakh-only fine-tuned model.
 - Kazakh TTS: `vits-piper-kk_KZ-iseke-x_low`; the upstream voice repository declares MIT and its model card identifies the training dataset as CC-BY-4.0. The APK script now verifies and bundles the model card and dataset attribution.
-- CI downloads pinned upstream archives, checks expected archive size and SHA-256 where configured, validates archive structure and copies selected files into APK assets. At first run, model assets are copied to app-private storage.
+- CI downloads pinned upstream archives, checks expected archive size and SHA-256 where configured, validates archive structure and copies selected files into APK assets. At first run, model assets are copied to app-private storage without a separate user download step.
+- Kazakh ASR archive is 116,204,861 bytes compressed. Kazakh TTS archive is 26,517,675 bytes compressed; its ONNX weight is 28,130,791 bytes. The APK also includes the small voice model card for attribution.
+- If Kazakh is selected but the bundled Kazakh ASR cannot be installed, the service stops with an explicit notification; it does not silently switch recognition to Russian. If Kazakh Piper TTS is unavailable, Android system TTS is tried with locale `kk-KZ`; if the device has no Kazakh system voice, the notification reports that Kazakh speech is unavailable. Russian Piper is not used to speak Kazakh text.
 - Kazakh ASR archive: 116,204,861 bytes compressed. Kazakh TTS archive: 26,517,675 bytes compressed. These are source archive sizes, not the final extracted model size.
 - The Kazakh ASR underlying Whisper project is MIT-licensed. The exact model redistribution terms for the selected Kazakh Piper voice must be confirmed from its upstream model metadata before a public release. Runtime and model licenses are separate.
 
