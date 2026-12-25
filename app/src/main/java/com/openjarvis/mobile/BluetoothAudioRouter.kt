@@ -188,6 +188,8 @@ class BluetoothAudioRouter(
         onRouteChanged(message)
     }
 
+    fun isMediaPlaybackActiveNow(): Boolean = isMediaPlaybackActive()
+
     fun hasBluetoothHeadsetInput(): Boolean =
         audioManager.getDevices(AudioManager.GET_DEVICES_INPUTS).any {
             it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
@@ -254,6 +256,11 @@ class BluetoothAudioRouter(
 /** Keeps A2DP output-only devices out of microphone selection. */
 internal object BluetoothAudioDevicePolicy {
     fun shouldPreserveA2dpStereo(mediaPlaybackActive: Boolean): Boolean = mediaPlaybackActive
+
+    fun shouldUseCommunicationCapture(
+        bluetoothRouteActive: Boolean,
+        mediaPlaybackActive: Boolean
+    ): Boolean = bluetoothRouteActive && !mediaPlaybackActive
 
     fun isCommunicationHeadset(type: Int): Boolean =
         type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
