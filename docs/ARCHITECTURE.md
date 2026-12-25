@@ -1,6 +1,6 @@
 # Architecture — OpenJarvis Mobile / CAR JARVIS VOICE
 
-Last verified against Draft PR #10 head `061dfa15954fa772464c95ad9205c4bba5cee5fb` on 2026-12-26. This document describes the candidate branch; it is not a claim that these changes are merged into `main`.
+Last reviewed against Draft PR #10 branch head after the 2026-12-26 review updates. Current branch head is tracked in the PR page; this document is branch-only until merge. This document describes the candidate branch; it is not a claim that these changes are merged into `main`.
 
 ## Runtime pipeline
 
@@ -40,7 +40,7 @@ The wake chime uses a non-media audio usage. This prevents Jarvis's own acknowle
 
 - Russian: sherpa-onnx Zipformer ASR + Silero VAD and Piper Denis TTS.
 - Kazakh ASR: multilingual sherpa-onnx Whisper-tiny INT8, configured with `language=kk` and `task=transcribe`. It is not a Kazakh-only fine-tuned model.
-- Kazakh TTS: `vits-piper-kk_KZ-iseke-x_low`.
+- Kazakh TTS: `vits-piper-kk_KZ-iseke-x_low`; the upstream voice repository declares MIT and its model card identifies the training dataset as CC-BY-4.0. The APK script now verifies and bundles the model card and dataset attribution.
 - CI downloads pinned upstream archives, checks expected archive size and SHA-256 where configured, validates archive structure and copies selected files into APK assets. At first run, model assets are copied to app-private storage.
 - Kazakh ASR archive: 116,204,861 bytes compressed. Kazakh TTS archive: 26,517,675 bytes compressed. These are source archive sizes, not the final extracted model size.
 - The Kazakh ASR underlying Whisper project is MIT-licensed. The exact model redistribution terms for the selected Kazakh Piper voice must be confirmed from its upstream model metadata before a public release. Runtime and model licenses are separate.
