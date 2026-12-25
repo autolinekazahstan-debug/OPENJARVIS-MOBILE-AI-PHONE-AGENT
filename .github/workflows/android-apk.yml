@@ -11,7 +11,6 @@ on:
       - "app/src/test/**"
       - "app/build.gradle.kts"
       - "scripts/**"
-      - "scripts/**"
       - "gradle/libs.versions.toml"
   push:
     branches:
@@ -21,6 +20,7 @@ on:
       - "app/src/main/**"
       - "app/src/test/**"
       - "app/build.gradle.kts"
+      - "scripts/**"
       - "gradle/libs.versions.toml"
 
 concurrency:
