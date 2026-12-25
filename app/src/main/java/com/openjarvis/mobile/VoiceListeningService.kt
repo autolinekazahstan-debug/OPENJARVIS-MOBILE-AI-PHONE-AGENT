@@ -160,19 +160,11 @@ class VoiceListeningService : Service() {
                 SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT
             )
             check(minBuffer > 0) { "Устройство не поддерживает запись 16 кГц" }
-            // VOICE_COMMUNICATION can make some Android Bluetooth stacks enter
-            // call-style audio processing even when media is playing. Use it only
-            // after the router has actually selected HFP/BLE for capture. If A2DP
-            // media is active, the router keeps the communication route released and
-            // we capture from the phone mic with VOICE_RECOGNITION, preserving stereo.
-            val audioSource = if (BluetoothAudioDevicePolicy.shouldUseCommunicationCapture(
-                    bluetoothRouteActive = audioRouter?.isBluetoothRouteActive() == true,
-                    mediaPlaybackActive = audioRouter?.isMediaPlaybackActiveNow() == true
-                )) {
-                MediaRecorder.AudioSource.VOICE_COMMUNICATION
-            } else {
-                MediaRecorder.AudioSource.VOICE_RECOGNITION
-            }
+            // Always use VOICE_RECOGNITION. VOICE_COMMUNICATION can engage
+            // call-style audio processing and collapse Bluetooth A2DP stereo to HFP mono.
+            // Bluetooth headset input is selected independently via setPreferredDevice()
+            // only when the router has safely activated a headset route outside media playback.
+            val audioSource = MediaRecorder.AudioSource.VOICE_RECOGNITION
             // Keep enough capture buffering to survive short offline-ASR decode spikes.
             // The previous small buffer could overrun while the same worker decoded a segment.
             val captureBufferBytes = maxOf(minBuffer * 4, SAMPLE_RATE * 2)
