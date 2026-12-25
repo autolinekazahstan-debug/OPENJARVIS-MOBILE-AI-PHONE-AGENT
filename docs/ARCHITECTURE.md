@@ -28,7 +28,7 @@ flowchart TD
 `BluetoothAudioRouter` monitors audio-device and playback-configuration changes.
 
 - Android 12+ uses `AudioManager.setCommunicationDevice()` for exposed HFP/BLE communication endpoints.
-- Android 7–11 uses Bluetooth SCO/HFP with a bounded negotiation wait. Android 7.x has no playback-configuration callback, so the router polls the legacy music-active state while the service is running.
+- Android 7–11 uses Bluetooth SCO/HFP with a bounded negotiation wait. Android 7.x has no playback-configuration callback, so the router polls the legacy music-active state while the service is running. Android 7.x has no playback-configuration callback, so the router polls the legacy music-active state while the service is running.
 - A2DP playback-only endpoints are never treated as microphone inputs.
 - Before opening `AudioRecord`, the service uses `setPreferredDevice()` only when a headset input route is active, then checks `AudioRecord.routedDevice` after recording starts.
 - **When media playback is active and an A2DP output endpoint is available, the router releases/avoids the communication route and uses the phone microphone.** This preserves classic Bluetooth A2DP stereo instead of switching the headset into HFP mono. The headset microphone is therefore not used simultaneously with active classic A2DP music.
