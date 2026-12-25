@@ -56,7 +56,7 @@ class BluetoothAudioRouter(
         // Classic Bluetooth cannot keep A2DP stereo output and HFP microphone active
         // at the same time. Prefer stereo music while a media session is playing;
         // capture commands from the phone mic until playback stops.
-        if (BluetoothAudioDevicePolicy.shouldPreserveA2dpStereo(isMediaPlaybackActive())) {
+        if (BluetoothAudioDevicePolicy.shouldPreserveA2dpStereo(isMediaPlaybackActive(), hasA2dpOutput())) {
             releaseBluetoothCommunicationRoute()
             publishRoute("Стерео Bluetooth · во время музыки использую микрофон телефона")
             return
@@ -165,13 +165,18 @@ class BluetoothAudioRouter(
     }
 
     private fun isMediaPlaybackActive(): Boolean {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return audioManager.isMusicActive
         return runCatching {
             audioManager.activePlaybackConfigurations.any {
                 it.audioAttributes.usage == android.media.AudioAttributes.USAGE_MEDIA
             }
         }.getOrDefault(false)
     }
+
+    private fun hasA2dpOutput(): Boolean =
+        audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS).any {
+            it.type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP
+        }
 
     @Suppress("DEPRECATION")
     private fun releaseBluetoothCommunicationRoute() {
@@ -255,7 +260,8 @@ class BluetoothAudioRouter(
 
 /** Keeps A2DP output-only devices out of microphone selection. */
 internal object BluetoothAudioDevicePolicy {
-    fun shouldPreserveA2dpStereo(mediaPlaybackActive: Boolean): Boolean = mediaPlaybackActive
+    fun shouldPreserveA2dpStereo(mediaPlaybackActive: Boolean, a2dpOutputAvailable: Boolean): Boolean =
+        mediaPlaybackActive && a2dpOutputAvailable
 
     fun isCommunicationHeadset(type: Int): Boolean =
         type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
