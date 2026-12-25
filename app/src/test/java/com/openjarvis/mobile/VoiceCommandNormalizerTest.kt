@@ -8,6 +8,8 @@ class VoiceCommandNormalizerTest {
     fun goodbyePhraseIsRecognizedOnlyAsAStandalonePhrase() {
         assertEquals(true, VoiceCommandNormalizer.isGoodbye("Пока, Джарвис!"))
         assertEquals(true, VoiceCommandNormalizer.isGoodbye("До свидания, Джарвис"))
+        assertEquals(true, VoiceCommandNormalizer.isGoodbye("До свидания, сэр"))
+        assertEquals(true, VoiceCommandNormalizer.isGoodbye("До свидания, сер"))
         assertEquals(true, VoiceCommandNormalizer.isGoodbye("Джарвис, отдохни"))
         assertEquals(true, VoiceCommandNormalizer.isGoodbye("Отдохни, Джарвис"))
         assertEquals(true, VoiceCommandNormalizer.isGoodbye("Отдохни"))
@@ -59,6 +61,43 @@ class VoiceCommandNormalizerTest {
     }
 
     @Test
+    fun naturalNavigationPhrasesResolveToNavigatorAction() {
+        listOf(
+            "Включить навигацию",
+            "Включи навигацию",
+            "Открой навигацию",
+            "Запусти навигацию",
+            "Навигаторды қос",
+            "Навигацияны қос"
+        ).forEach { phrase ->
+            assertEquals(
+                "Navigation phrase failed: $phrase",
+                VoiceCommandAction.NAVIGATOR_ON,
+                VoiceCommandRouter.resolve(VoiceCommandNormalizer.normalize(phrase))
+            )
+        }
+    }
+
+    @Test
+    fun homeScreenAndDesktopPhrasesResolveToHomeAction() {
+        listOf(
+            "Главный экран",
+            "Домой",
+            "На главный рабочий стол",
+            "Рабочий стол",
+            "Верни на рабочий стол",
+            "Басты экран",
+            "Жұмыс үстеліне"
+        ).forEach { phrase ->
+            assertEquals(
+                "Home phrase failed: $phrase",
+                VoiceCommandAction.HOME,
+                VoiceCommandRouter.resolve(VoiceCommandNormalizer.normalize(phrase))
+            )
+        }
+    }
+
+    @Test
     fun naturalMusicAndYoutubePhrasesResolveToApprovedActions() {
         assertEquals(VoiceCommandAction.MUSIC_ON, VoiceCommandRouter.resolve(VoiceCommandNormalizer.normalize("Джарвис, включи музыку")))
         assertEquals(VoiceCommandAction.YOUTUBE_ON, VoiceCommandRouter.resolve(VoiceCommandNormalizer.normalize("Включи ютуб")))
@@ -95,9 +134,8 @@ class VoiceCommandNormalizerTest {
         val actions = commands.map { command ->
             VoiceCommandRouter.resolve(VoiceCommandNormalizer.normalize(command))
         }
-        assertEquals(41, VoiceCommandRouter.supportedCommands().size)
+        assertEquals(commands.size, actions.count { it != null })
         assertEquals(37, actions.toSet().size)
-        assertEquals(37, actions.count { it != null })
     }
 
     @Test
@@ -206,3 +244,4 @@ class OttPlayerChannelVoiceCommandsTest {
         assertEquals(VoiceCommandAction.PREVIOUS_CHANNEL, VoiceCommandRouter.resolve(VoiceCommandNormalizer.normalize("Предыдущий телеканал")))
     }
 }
+

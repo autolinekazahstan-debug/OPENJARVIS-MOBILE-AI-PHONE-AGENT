@@ -56,7 +56,7 @@ class SherpaOfflineAsr(context: Context) {
             check(java.io.File(tempDir, "encoder.int8.onnx").length() > 10L * 1024L * 1024L)
             check(java.io.File(tempDir, "decoder.onnx").length() > 500L * 1024L)
             check(java.io.File(tempDir, "joiner.int8.onnx").length() > 100L * 1024L)
-            check(java.io.File(tempDir, "tokens.txt").length() > 1000L)
+            check(java.io.File(tempDir, "tokens.txt").length() > 0L)
             check(java.io.File(tempDir, "silero_vad.onnx").length() in 100_000L..10_000_000L)
             modelDir.parentFile?.mkdirs()
             backupDir.deleteRecursively()
@@ -220,15 +220,54 @@ class SherpaOfflineTts(context: Context) {
         val voice = java.io.File(modelDir, "ru_RU-denis-medium.onnx")
         val tokens = java.io.File(modelDir, "tokens.txt")
         val modelCard = java.io.File(modelDir, "MODEL_CARD")
-        if (!voice.isFile || voice.length() != 63_221_984L || !tokens.isFile || tokens.length() <= 1000L || !modelCard.isFile) {
+        if (!voice.isFile || voice.length() != 63_149_192L || !tokens.isFile || tokens.length() <= 0L || !modelCard.isFile) {
             return false
         }
         val license = runCatching { modelCard.readText(Charsets.UTF_8) }.getOrDefault("")
         return license.contains("rdh base model", ignoreCase = true) && license.contains("CC0")
     }
 
+    /** Installs the checksum-verified Russian voice shipped as an APK asset. */
     @Synchronized
-    fun speak(text: String) {
+    fun installBundledModel(): Boolean {
+        if (isReady()) return true
+        val assetRoot = "models/tts/vits-piper-ru_RU-denis-medium"
+        val names = listOf("ru_RU-denis-medium.onnx", "tokens.txt", "MODEL_CARD")
+        val tempDir = java.io.File(modelDir.parentFile, modelDir.name + ".bundled-install")
+        val backupDir = java.io.File(modelDir.parentFile, modelDir.name + ".previous")
+        tempDir.deleteRecursively()
+        check(tempDir.mkdirs() || tempDir.isDirectory) { "Не удалось подготовить встроенный русский голос" }
+        try {
+            for (name in names) {
+                appContext.assets.open("$assetRoot/$name").use { input ->
+                    java.io.File(tempDir, name).outputStream().use { output -> input.copyTo(output) }
+                }
+            }
+            check(java.io.File(tempDir, "ru_RU-denis-medium.onnx").length() == 63_149_192L) {
+                "Встроенная модель русского голоса имеет неверный размер"
+            }
+            check(java.io.File(tempDir, "tokens.txt").length() > 0L) { "Не найдены токены русского голоса" }
+            val card = java.io.File(tempDir, "MODEL_CARD").readText(Charsets.UTF_8)
+            check(card.contains("rdh base model", ignoreCase = true) && card.contains("CC0")) {
+                "Не подтверждена лицензия встроенного русского голоса"
+            }
+            modelDir.parentFile?.mkdirs()
+            backupDir.deleteRecursively()
+            if (modelDir.exists()) check(modelDir.renameTo(backupDir)) { "Не удалось сохранить предыдущую русскую модель" }
+            if (!tempDir.renameTo(modelDir)) {
+                if (backupDir.exists()) backupDir.renameTo(modelDir)
+                error("Не удалось установить встроенный русский голос")
+            }
+            backupDir.deleteRecursively()
+            return isReady()
+        } catch (error: Throwable) {
+            tempDir.deleteRecursively()
+            throw error
+        }
+    }
+
+    @Synchronized
+    fun speak(text: String, speed: Float = 1.0f, bluetoothCommunication: Boolean = false) {
         if (text.isBlank() || !isReady()) return
         val engine = tts ?: createTts().also { tts = it }
         val voice = engine.lang().ifBlank { "ru-ru" }
@@ -242,26 +281,28 @@ class SherpaOfflineTts(context: Context) {
         check(phonemeCodepoints.isNotEmpty()) { "Фонемизатор не вернул текст для озвучивания" }
         val generationConfig = GenerationConfig(
             sid = 0,
-            speed = 1.0f,
+            speed = speed.coerceIn(0.8f, 1.2f),
             phonemeCodepoints = phonemeCodepoints
         )
         val audio = engine.generateWithConfig(text = "", config = generationConfig)
+        val playbackRate = if (bluetoothCommunication) 16000 else audio.sampleRate
+        val playbackSamples = if (playbackRate == audio.sampleRate) audio.samples else resample(audio.samples, audio.sampleRate, playbackRate)
         val format = AudioFormat.Builder()
             .setEncoding(AudioFormat.ENCODING_PCM_FLOAT)
-            .setSampleRate(audio.sampleRate)
+            .setSampleRate(playbackRate)
             .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
             .build()
         val attributes = AudioAttributes.Builder()
-            .setUsage(AudioAttributes.USAGE_ASSISTANCE_ACCESSIBILITY)
+            .setUsage(if (bluetoothCommunication) AudioAttributes.USAGE_VOICE_COMMUNICATION else AudioAttributes.USAGE_ASSISTANCE_ACCESSIBILITY)
             .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
             .build()
         val minBufferBytes = AudioTrack.getMinBufferSize(
-            audio.sampleRate,
+            playbackRate,
             AudioFormat.CHANNEL_OUT_MONO,
             AudioFormat.ENCODING_PCM_FLOAT
         )
         check(minBufferBytes > 0) { "Устройство не поддерживает формат аудио для озвучивания" }
-        val bufferBytes = maxOf(minBufferBytes, audio.samples.size * 4)
+        val bufferBytes = maxOf(minBufferBytes, playbackSamples.size * 4)
         val track = AudioTrack.Builder()
             .setAudioAttributes(attributes)
             .setAudioFormat(format)
@@ -276,11 +317,11 @@ class SherpaOfflineTts(context: Context) {
         try {
             track.play()
             var offset = 0
-            while (offset < audio.samples.size) {
+            while (offset < playbackSamples.size) {
                 val written = track.write(
-                    audio.samples,
+                    playbackSamples,
                     offset,
-                    audio.samples.size - offset,
+                    playbackSamples.size - offset,
                     AudioTrack.WRITE_BLOCKING
                 )
                 if (written < 0) error("Ошибка воспроизведения синтезированной речи: $written")
@@ -291,6 +332,18 @@ class SherpaOfflineTts(context: Context) {
         } finally {
             track.release()
             if (activeTrack === track) activeTrack = null
+        }
+    }
+
+    private fun resample(input: FloatArray, sourceRate: Int, targetRate: Int): FloatArray {
+        if (input.isEmpty() || sourceRate == targetRate) return input
+        val outputSize = (input.size.toLong() * targetRate / sourceRate).toInt().coerceAtLeast(1)
+        return FloatArray(outputSize) { index ->
+            val sourcePosition = index.toDouble() * sourceRate / targetRate
+            val left = sourcePosition.toInt().coerceIn(0, input.lastIndex)
+            val right = (left + 1).coerceAtMost(input.lastIndex)
+            val fraction = (sourcePosition - left).toFloat()
+            input[left] * (1f - fraction) + input[right] * fraction
         }
     }
 

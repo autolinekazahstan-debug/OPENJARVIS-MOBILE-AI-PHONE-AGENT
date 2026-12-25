@@ -34,6 +34,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.getValue
@@ -52,14 +54,23 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private var heardText by mutableStateOf("Нажми кнопку и произнеси команду.")
     private var typedCommand by mutableStateOf("")
     private var statusText by mutableStateOf("Готов к работе")
-    private var modelInstallBusy by mutableStateOf(false)
+    private var modelInstallBusy by mutableStateOf(true)
     private var modelInstallStatus by mutableStateOf("Офлайн-модели ещё не загружены")
     private var showCommandList by mutableStateOf(false)
     private var assistantLanguage by mutableStateOf("ru")
+    private var selectedNavigationApp by mutableStateOf("google_maps")
+    private var availableSystemVoices by mutableStateOf<List<android.speech.tts.Voice>>(emptyList())
+    private var selectedSystemVoice by mutableStateOf("")
+    private var voiceSpeed by mutableStateOf(1.0f)
+    private var voicePitch by mutableStateOf(0.92f)
+    private var wakeChimeEnabled by mutableStateOf(true)
+    private var wakeChimeVolume by mutableStateOf(0.7f)
     private val mainHandler = Handler(Looper.getMainLooper())
     private var ttsReady = false
     private val offlineAsr by lazy { SherpaOfflineAsr(applicationContext) }
+    private val offlineKazakhAsr by lazy { SherpaKazakhOfflineAsr(applicationContext) }
     private val offlineTts by lazy { SherpaOfflineTts(applicationContext) }
+    private val offlineKazakhTts by lazy { SherpaKazakhOfflineTts(applicationContext) }
 
     private val micPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -76,44 +87,51 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         tts = TextToSpeech(this, this)
-        assistantLanguage = getSharedPreferences("car_jarvis_settings", MODE_PRIVATE).getString("assistant_language", "ru") ?: "ru"
+        val voicePrefs = getSharedPreferences("car_jarvis_settings", MODE_PRIVATE)
+        assistantLanguage = voicePrefs.getString("assistant_language", "ru") ?: "ru"
+        selectedNavigationApp = voicePrefs.getString("navigation_app", "google_maps") ?: "google_maps"
+        selectedSystemVoice = voicePrefs.getString("system_voice_name", "") ?: ""
+        voiceSpeed = voicePrefs.getFloat("voice_speed", 1.0f).coerceIn(0.8f, 1.2f)
+        voicePitch = voicePrefs.getFloat("voice_pitch", 0.92f).coerceIn(0.75f, 1.15f)
+        wakeChimeEnabled = voicePrefs.getBoolean("wake_chime_enabled", true)
+        wakeChimeVolume = WakeChimeVolumePolicy.normalize(voicePrefs.getFloat("wake_chime_volume", 0.7f))
         modelInstallStatus = "Подготовка встроенной русской модели распознавания..."
         setContent {
             MaterialTheme(colorScheme = darkColorScheme(
-                primary = Color(0xFF58C7FA),
-                secondary = Color(0xFF8BE9FD),
-                background = Color(0xFF07111F),
-                surface = Color(0xFF102238)
+                primary = Color(0xFF35D6C8),
+                secondary = Color(0xFF74E8DF),
+                background = Color(0xFF07171C),
+                surface = Color(0xFF102B31)
             )) {
-                Surface(modifier = Modifier.fillMaxSize(), color = Color(0xFF07111F)) {
+                Surface(modifier = Modifier.fillMaxSize(), color = Color(0xFF07171C)) {
                     Column(
                         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center
                     ) {
-                        Text("JARVIS KZ", color = Color(0xFFFFC45A), fontSize = 30.sp, fontWeight = FontWeight.Black)
-                        Text("АВТОМОБИЛЬНЫЙ ПОМОЩНИК", color = Color(0xFFFF3B35), fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                        Text("JARVIS KZ", color = Color(0xFF74E8DF), fontSize = 30.sp, fontWeight = FontWeight.Black)
+                        Text("АВТОМОБИЛЬНЫЙ ПОМОЩНИК", color = Color(0xFF65D9F2), fontSize = 15.sp, fontWeight = FontWeight.Bold)
                         Text("ГОЛОСОВОЙ АССИСТЕНТ", color = Color.White, fontSize = 18.sp)
                         Spacer(Modifier.height(8.dp))
-                        Text("Голосовое управление магнитолой и телефоном", color = Color(0xFF9DB5CC))
+                        Text("Голосовое управление магнитолой и телефоном", color = Color(0xFFA7C5C8))
                         Spacer(Modifier.height(26.dp))
                         Card(
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(22.dp),
-                            colors = CardDefaults.cardColors(containerColor = Color(0xFF102238))
+                            colors = CardDefaults.cardColors(containerColor = Color(0xFF102B31))
                         ) {
                             Column(Modifier.padding(20.dp)) {
-                                Text("СОСТОЯНИЕ", color = Color(0xFF75D7FF), fontSize = 12.sp)
+                                Text("СОСТОЯНИЕ", color = Color(0xFF55DFD2), fontSize = 12.sp)
                                 Spacer(Modifier.height(8.dp))
                                 Text(statusText, color = Color.White, fontSize = 18.sp)
                                 Spacer(Modifier.height(18.dp))
-                                Text("ПОСЛЕДНЯЯ КОМАНДА", color = Color(0xFF75D7FF), fontSize = 12.sp)
+                                Text("ПОСЛЕДНЯЯ КОМАНДА", color = Color(0xFF55DFD2), fontSize = 12.sp)
                                 Spacer(Modifier.height(8.dp))
                                 Text(heardText, color = Color.White, fontSize = 16.sp)
                             }
                         }
                         Spacer(Modifier.height(18.dp))
-                        Text("ЯЗЫК АССИСТЕНТА / КӨМЕКШІ ТІЛІ", color = Color(0xFF75D7FF), fontSize = 12.sp)
+                        Text("ЯЗЫК АССИСТЕНТА / КӨМЕКШІ ТІЛІ", color = Color(0xFF55DFD2), fontSize = 12.sp)
                         androidx.compose.foundation.layout.Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -131,14 +149,117 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                         }
                         Spacer(Modifier.height(10.dp))
                         Text(
-                            if (assistantLanguage == "kk") "Қазақша жауап үшін құрылғыда қазақша TTS дауысы керек. Ескерту: қазіргі офлайн ASR моделі тек орыс тілін таниды; қазақша сөйлеуді тану моделі әлі қосылмаған." else "Выбери язык голосовых ответов. Встроенное офлайн-распознавание сейчас работает на русском языке.",
-                            color = Color(0xFF9DB5CC), fontSize = 12.sp
+                            if (assistantLanguage == "kk") "Қазақша сөйлеуді тану үшін APK құрамындағы Whisper офлайн-моделі қолданылады." else "Выбери язык ответов и распознавания. Для русского работает Zipformer, для казахского — отдельная офлайн-модель Whisper.",
+                            color = Color(0xFFA7C5C8), fontSize = 12.sp
                         )
-                        Spacer(Modifier.height(22.dp))
-                        Text("ГОЛОСОВОЕ УПРАВЛЕНИЕ БЕЗ КЛЮЧЕЙ", color = Color(0xFF75D7FF), fontSize = 12.sp)
+                        Spacer(Modifier.height(18.dp))
+                        Text("НАВИГАЦИЯ", color = Color(0xFF55DFD2), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Text("Приложение, которое будет открываться по команде «Включить навигацию»", color = Color(0xFFA7C5C8), fontSize = 12.sp)
+                        NavigationAppCatalog.options.forEach { option ->
+                            OutlinedButton(
+                                onClick = {
+                                    selectedNavigationApp = option.id
+                                    getSharedPreferences("car_jarvis_settings", MODE_PRIVATE).edit()
+                                        .putString("navigation_app", option.id).apply()
+                                    statusText = "Навигация: ${option.label}"
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text((if (selectedNavigationApp == option.id) "✓  " else "") + option.label)
+                            }
+                        }
+                        Spacer(Modifier.height(14.dp))
+                        Text("ГОЛОС ДЖАРВИСА", color = Color(0xFF55DFD2), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        val voiceProfile = getSharedPreferences("car_jarvis_settings", MODE_PRIVATE)
+                            .getString("voice_profile", "piper") ?: "piper"
+                        androidx.compose.foundation.layout.Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = {
+                                    getSharedPreferences("car_jarvis_settings", MODE_PRIVATE).edit().putString("voice_profile", "piper").apply()
+                                    statusText = "Выбран офлайн-голос JARVIS Classic"
+                                },
+                                modifier = Modifier.weight(1f)
+                            ) { Text(if (voiceProfile == "piper") "✓ PIPER OFFLINE" else "PIPER OFFLINE") }
+                            OutlinedButton(
+                                onClick = {
+                                    getSharedPreferences("car_jarvis_settings", MODE_PRIVATE).edit().putString("voice_profile", "system").apply()
+                                    statusText = "Выбран системный голос Android"
+                                },
+                                modifier = Modifier.weight(1f)
+                            ) { Text(if (voiceProfile == "system") "✓ ANDROID TTS" else "ANDROID TTS") }
+                        }
                         Text(
-                            "Русское офлайн-распознавание уже встроено в APK. Интернет и ручная загрузка модели не нужны; выполнение отдельных действий зависит от Android, разрешений и возможностей магнитолы.",
-                            color = Color(0xFF9DB5CC),
+                            "Piper Denis — локальный русский голос. Для казахского ответа используется встроенный офлайн-голос Iseke. Android TTS остаётся резервным вариантом.",
+                            color = Color(0xFFA7C5C8), fontSize = 12.sp
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        Text("СИСТЕМНЫЙ ГОЛОС", color = Color(0xFF55DFD2), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        val matchingVoices = availableSystemVoices.filter {
+                            it.locale.language == if (assistantLanguage == "kk") "kk" else "ru"
+                        }.take(8)
+                        if (matchingVoices.isEmpty()) {
+                            Text(
+                                if (assistantLanguage == "kk") "Қазақша дауыс құрылғыда орнатылмаған. Төмендегі батырмамен Android дауыс деректерін ашып көр." else "Русский голос Android не найден. Можно использовать встроенный Piper.",
+                                color = Color(0xFFA7C5C8), fontSize = 12.sp
+                            )
+                        } else {
+                            matchingVoices.forEach { voice ->
+                                OutlinedButton(
+                                    onClick = {
+                                        selectedSystemVoice = voice.name
+                                        getSharedPreferences("car_jarvis_settings", MODE_PRIVATE).edit()
+                                            .putString("system_voice_name", voice.name)
+                                            .putString("voice_profile", "system")
+                                            .apply()
+                                        statusText = "Выбран голос Android: " + voice.name
+                                    },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) { Text((if (selectedSystemVoice == voice.name) "✓ " else "") + voice.locale.displayName + " · " + voice.name) }
+                            }
+                        }
+                        Text("СКОРОСТЬ РЕЧИ", color = Color(0xFFA7C5C8), fontSize = 12.sp)
+                        Slider(value = voiceSpeed, onValueChange = { voiceSpeed = it }, valueRange = 0.8f..1.2f,
+                            onValueChangeFinished = { getSharedPreferences("car_jarvis_settings", MODE_PRIVATE).edit().putFloat("voice_speed", voiceSpeed).apply() })
+                        Text("ВЫСОТА ГОЛОСА", color = Color(0xFFA7C5C8), fontSize = 12.sp)
+                        Slider(value = voicePitch, onValueChange = { voicePitch = it }, valueRange = 0.75f..1.15f,
+                            onValueChangeFinished = { getSharedPreferences("car_jarvis_settings", MODE_PRIVATE).edit().putFloat("voice_pitch", voicePitch).apply() })
+                        androidx.compose.foundation.layout.Row(
+                            modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text("СИГНАЛ ПРОБУЖДЕНИЯ", color = Color(0xFF55DFD2), fontSize = 12.sp)
+                            Switch(checked = wakeChimeEnabled, onCheckedChange = {
+                                wakeChimeEnabled = it
+                                getSharedPreferences("car_jarvis_settings", MODE_PRIVATE).edit().putBoolean("wake_chime_enabled", it).apply()
+                            })
+                        }
+                        Text("ГРОМКОСТЬ СИГНАЛА ПРОБУЖДЕНИЯ", color = Color(0xFFA7C5C8), fontSize = 12.sp)
+                        Slider(
+                            value = wakeChimeVolume,
+                            onValueChange = { wakeChimeVolume = it },
+                            valueRange = 0.0f..1.0f,
+                            onValueChangeFinished = {
+                                getSharedPreferences("car_jarvis_settings", MODE_PRIVATE).edit()
+                                    .putFloat("wake_chime_volume", wakeChimeVolume).apply()
+                            }
+                        )
+                        Text("${(wakeChimeVolume * 100).toInt()}%", color = Color(0xFFA7C5C8), fontSize = 12.sp)
+                        OutlinedButton(onClick = { speak("Здравствуйте, сэр. Джарвис на связи.") }, modifier = Modifier.fillMaxWidth()) {
+                            Text("ПРОСЛУШАТЬ ГОЛОС")
+                        }
+                        OutlinedButton(
+                            onClick = { runCatching { JarvisWakeChime.play(this@MainActivity, respectPreference = false) }
+                                .onFailure { statusText = "Не удалось воспроизвести сигнал: " + (it.message ?: "ошибка аудио") } },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("ПРОСЛУШАТЬ СИГНАЛ ПРОБУЖДЕНИЯ") }
+                        Spacer(Modifier.height(22.dp))
+                        Text("ГОЛОСОВОЕ УПРАВЛЕНИЕ БЕЗ КЛЮЧЕЙ", color = Color(0xFF55DFD2), fontSize = 12.sp)
+                        Text(
+                            "Русское и казахское распознавание, а также русская/казахская озвучка входят в APK. При первом запуске модели один раз копируются в память приложения, затем повторная загрузка не нужна.",
+                            color = Color(0xFFA7C5C8),
                             fontSize = 13.sp
                         )
                         OutlinedButton(
@@ -169,7 +290,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                         Spacer(Modifier.height(14.dp))
                         Text(
                             "После запуска можно выйти из CAR JARVIS VOICE и открыть карты, YouTube, OttPlayer или музыку. Служба продолжит ожидать фразу «Привет, Джарвис» в фоне. После пробуждения окно появится поверх текущего приложения; повторять имя перед каждой командой не нужно.",
-                            color = Color(0xFFB8CDE0),
+                            color = Color(0xFFC4DDDF),
                             fontSize = 14.sp,
                             modifier = Modifier.fillMaxWidth()
                         )
@@ -185,12 +306,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                             modifier = Modifier.fillMaxWidth()
                         ) { Text("ОСТАНОВИТЬ ПРОСЛУШИВАНИЕ") }
                         Spacer(Modifier.height(10.dp))
-                        Text(modelInstallStatus, color = Color(0xFF9DB5CC), fontSize = 12.sp)
-                        OutlinedButton(
-                            onClick = { installOfflineModel(OfflineModelPackage.RUSSIAN_TTS) },
-                            enabled = !modelInstallBusy,
-                            modifier = Modifier.fillMaxWidth()
-                        ) { Text("ЗАГРУЗИТЬ РУССКИЙ ГОЛОС") }
+                        Text(modelInstallStatus, color = Color(0xFFA7C5C8), fontSize = 12.sp)
                         Spacer(Modifier.height(10.dp))
                         OutlinedButton(
                             onClick = {
@@ -204,7 +320,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                         Spacer(Modifier.height(14.dp))
                         Text(
                             "Для команд «Главный экран», «Принять», «Отменить» и блокировки экрана включи службу специальных возможностей. На Android 14+ микрофонную службу нужно запускать кнопкой из открытого приложения. На некоторых магнитолах отключи оптимизацию батареи.",
-                            color = Color(0xFF7892AA),
+                            color = Color(0xFF76999D),
                             fontSize = 12.sp
                         )
                         OutlinedButton(
@@ -224,7 +340,12 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     override fun onInit(status: Int) {
         ttsReady = status == TextToSpeech.SUCCESS
         if (ttsReady) {
-            val result = tts?.setLanguage(Locale("ru", "RU"))
+            val chosenLocale = if (assistantLanguage == "kk") Locale("kk", "KZ") else Locale("ru", "RU")
+            val result = tts?.setLanguage(chosenLocale)
+            availableSystemVoices = tts?.voices.orEmpty()
+                .filter { it.locale.language == "ru" || it.locale.language == "kk" }
+                .sortedByDescending { it.quality }
+            availableSystemVoices.firstOrNull { it.name == selectedSystemVoice }?.let { tts?.voice = it }
             if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) {
                 statusText = "Русский голос TTS не установлен на устройстве"
             }
@@ -233,24 +354,31 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
     private fun offlineModelsStatus(): String {
         val asr = if (offlineAsr.isReady()) "русское распознавание встроено и готово" else "встроенная русская модель ещё готовится"
-        val tts = if (offlineTts.isReady()) "голос Piper готов" else "ответ системным голосом Android"
-        return "$asr • $tts"
+        val tts = if (offlineTts.isReady()) "русский офлайн-голос Piper готов" else "русский ответ системным голосом Android"
+        val kazakh = if (offlineKazakhTts.isReady()) "казахский офлайн-голос готов" else "казахская модель голоса не установлена"
+        val kazakhAsr = if (offlineKazakhAsr.isReady()) "казахское офлайн-распознавание готово" else "казахская ASR-модель не установлена"
+        return "$asr • $tts • $kazakh • $kazakhAsr"
     }
 
     private fun prepareBundledAsr() {
-        if (offlineAsr.isReady()) {
+        if (offlineAsr.isReady() && offlineKazakhAsr.isReady() && offlineTts.isReady() && offlineKazakhTts.isReady()) {
+            modelInstallBusy = false
             modelInstallStatus = offlineModelsStatus()
             return
         }
         modelInstallBusy = true
         Thread {
-            val result = runCatching { offlineAsr.installBundledModel() }
+            val asrResult = runCatching { offlineAsr.installBundledModel() }
+            val russianVoiceResult = runCatching { offlineTts.installBundledModel() }
+            val kazakhAsrResult = runCatching { offlineKazakhAsr.installBundledModel() }
+            val kazakhResult = runCatching { offlineKazakhTts.installBundledModel() }
             mainHandler.post {
                 modelInstallBusy = false
-                modelInstallStatus = result.fold(
-                    onSuccess = { if (it) offlineModelsStatus() else "Не удалось подготовить встроенную русскую модель" },
-                    onFailure = { "Ошибка подготовки встроенной модели: ${it.message ?: "неизвестная ошибка"}" }
-                )
+                modelInstallStatus = when {
+                    asrResult.getOrDefault(false) && kazakhAsrResult.getOrDefault(false) && russianVoiceResult.getOrDefault(false) && kazakhResult.getOrDefault(false) -> offlineModelsStatus()
+                    asrResult.getOrDefault(false) && russianVoiceResult.getOrDefault(false) -> "Русские модели готовы. Ошибка казахских моделей: ${kazakhAsrResult.exceptionOrNull()?.message ?: kazakhResult.exceptionOrNull()?.message ?: "модель не найдена в APK"}"
+                    else -> "Ошибка подготовки моделей: ${asrResult.exceptionOrNull()?.message ?: kazakhAsrResult.exceptionOrNull()?.message ?: russianVoiceResult.exceptionOrNull()?.message ?: "модель недоступна"}"
+                }
             }
         }.start()
     }
@@ -296,6 +424,10 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     }
 
     private fun startWakeWordService() {
+        if (modelInstallBusy) {
+            respond("Подготавливаю встроенные голосовые модели. Подожди завершения первой установки.")
+            return
+        }
         if (android.os.Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(this)) {
             statusText = "Разреши CAR JARVIS VOICE показывать небольшое окно поверх приложений"
             runCatching {
@@ -305,6 +437,10 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         }
         if (!offlineAsr.isReady()) {
             respond("Встроенная русская модель ещё подготавливается. Подожди немного и нажми запуск ещё раз.")
+            return
+        }
+        if (assistantLanguage == "kk" && !offlineKazakhAsr.isReady()) {
+            respond("Казахская модель распознавания ещё подготавливается. Подожди завершения установки.")
             return
         }
         if (android.os.Build.VERSION.SDK_INT >= 33 &&
@@ -339,7 +475,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         Thread {
             val result = runCatching {
                 val samples = offlineAsr.recordSamples(maxDurationMs = 8000)
-                offlineAsr.transcribe(samples)
+                if (assistantLanguage == "kk") offlineKazakhAsr.transcribe(samples) else offlineAsr.transcribe(samples)
             }
             mainHandler.post {
                 result.onSuccess { recognized ->
@@ -362,7 +498,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             VoiceCommandAction.RADIO_ON -> controlRadio(true)
             VoiceCommandAction.BLUETOOTH_MUSIC_ON -> startBluetoothMusic()
             VoiceCommandAction.PHONE_ON -> respond("Телефон уже включён. Запустить выключенное устройство голосом из приложения невозможно.")
-            VoiceCommandAction.NAVIGATOR_ON -> launchApp("com.google.android.apps.maps", "Google Карты")
+            VoiceCommandAction.NAVIGATOR_ON -> launchSelectedNavigation()
             VoiceCommandAction.RADIO_OFF -> controlRadio(false)
             VoiceCommandAction.BLUETOOTH_MUSIC_OFF -> sendMediaKey(KeyEvent.KEYCODE_MEDIA_PAUSE, "Команда паузы отправлена; фактическая остановка Bluetooth-музыки не подтверждена.")
             VoiceCommandAction.PHONE_OFF -> respond("Android не разрешает обычному приложению выключать питание телефона. Если ты имел в виду выключить экран, скажи «Выключить экран».")
@@ -642,6 +778,13 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     }
 
     private fun performNavigation(action: Int) {
+        if (action == GLOBAL_HOME) {
+            val homeIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+            runCatching { startActivity(homeIntent) }
+                .onSuccess { statusText = "Возвращаюсь на главный экран" }
+                .onFailure { respond("Android не разрешил открыть главный экран") }
+            return
+        }
         val success = JarvisAccessibilityService.performGlobalAction(action)
         if (success) {
             statusText = "Системная команда выполнена"
@@ -650,6 +793,32 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             statusText = "Сначала включи службу специальных возможностей Jarvis"
             speak("Для этой команды нужно включить специальный доступ Jarvis в настройках Android")
         }
+    }
+
+    private fun launchSelectedNavigation() {
+        val selectedId = getSharedPreferences("car_jarvis_settings", MODE_PRIVATE)
+            .getString("navigation_app", "google_maps") ?: "google_maps"
+        val option = NavigationAppCatalog.get(selectedId)
+        val launcherIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val installed = packageManager.queryIntentActivities(launcherIntent, 0)
+        val target = option.packageNames.firstNotNullOfOrNull { packageName ->
+            packageManager.getLaunchIntentForPackage(packageName)
+        } ?: option.launcherLabels.firstNotNullOfOrNull { wanted ->
+            installed.firstOrNull { info ->
+                packageManager.getApplicationLabel(info.activityInfo.applicationInfo).toString()
+                    .equals(wanted, ignoreCase = true)
+            }?.let { info ->
+                Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+                    .setClassName(info.activityInfo.packageName, info.activityInfo.name)
+            }
+        }
+        if (target == null) {
+            respond("${option.label} не найдено. Установи приложение или выбери другую навигацию.")
+            return
+        }
+        runCatching { startActivity(target) }
+            .onSuccess { respond("Открываю ${option.label}") }
+            .onFailure { respond("Не удалось открыть ${option.label}") }
     }
 
     private fun saveMemory(note: String) {
@@ -676,23 +845,44 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     }
 
     private fun speak(message: String) {
-        if (offlineTts.isReady()) {
+        val prefs = getSharedPreferences("car_jarvis_settings", MODE_PRIVATE)
+        val profile = prefs.getString("voice_profile", "piper") ?: "piper"
+        val speed = prefs.getFloat("voice_speed", 1.0f).coerceIn(0.8f, 1.2f)
+        val pitch = prefs.getFloat("voice_pitch", 0.92f).coerceIn(0.75f, 1.15f)
+        if (assistantLanguage == "kk" && offlineKazakhTts.isReady()) {
             Thread {
-                val spoken = runCatching { offlineTts.speak(message) }.isSuccess
-                if (!spoken) {
-                    mainHandler.post {
-                        if (ttsReady) tts?.speak(message, TextToSpeech.QUEUE_FLUSH, null, "jarvis-response")
-                    }
-                }
+                val spoken = runCatching { offlineKazakhTts.speak(message, speed) }.isSuccess
+                if (!spoken) mainHandler.post { speakWithSystemTts(message, speed, pitch) }
             }.start()
-        } else if (ttsReady) {
-            tts?.speak(message, TextToSpeech.QUEUE_FLUSH, null, "jarvis-response")
+        } else if (assistantLanguage != "kk" && profile == "piper" && offlineTts.isReady()) {
+            Thread {
+                val spoken = runCatching { offlineTts.speak(message, speed) }.isSuccess
+                if (!spoken) mainHandler.post { speakWithSystemTts(message, speed, pitch) }
+            }.start()
+        } else {
+            speakWithSystemTts(message, speed, pitch)
+        }
+    }
+
+    private fun speakWithSystemTts(message: String, speed: Float, pitch: Float) {
+        if (!ttsReady) return
+        tts?.let { engine ->
+            engine.setSpeechRate(speed)
+            engine.setPitch(pitch)
+            val expectedLanguage = if (assistantLanguage == "kk") "kk" else "ru"
+            val locale = if (assistantLanguage == "kk") Locale("kk", "KZ") else Locale("ru", "RU")
+            engine.setLanguage(locale)
+            availableSystemVoices.firstOrNull { it.name == selectedSystemVoice && it.locale.language == expectedLanguage }
+                ?.let { engine.voice = it }
+            engine.speak(message, TextToSpeech.QUEUE_FLUSH, null, "jarvis-response")
         }
     }
 
     override fun onDestroy() {
         offlineAsr.close()
+        offlineKazakhAsr.close()
         offlineTts.close()
+        offlineKazakhTts.close()
         tts?.stop()
         tts?.shutdown()
         super.onDestroy()

@@ -7,6 +7,7 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.media.AudioDeviceInfo
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
@@ -22,6 +23,8 @@ import com.k2fsa.sherpa.onnx.Vad
 import com.k2fsa.sherpa.onnx.VadModelConfig
 import com.openjarvis.mobile.voice.WakeWordSessionController
 import java.io.File
+import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -40,11 +43,16 @@ class VoiceListeningService : Service() {
     }
 
     private val running = AtomicBoolean(false)
+    private val utteranceQueue = ArrayBlockingQueue<FloatArray>(3)
+    private var utteranceWorker: Thread? = null
     private var worker: Thread? = null
     private var recorder: AudioRecord? = null
+    private var audioRouter: BluetoothAudioRouter? = null
     private var vad: Vad? = null
     private var asr: SherpaOfflineAsr? = null
+    private var kazakhAsr: SherpaKazakhOfflineAsr? = null
     private var tts: SherpaOfflineTts? = null
+    private var kazakhTts: SherpaKazakhOfflineTts? = null
     private var wakeController: WakeWordSessionController? = null
     private var wakeLock: PowerManager.WakeLock? = null
     private var systemTts: android.speech.tts.TextToSpeech? = null
@@ -96,10 +104,26 @@ class VoiceListeningService : Service() {
     private fun listenLoop() {
         try {
             overlay = JarvisOverlayController(applicationContext)
+            if (overlay.hasPermission()) overlay.show(if (isKazakh()) "«Джарвис» сөзін күтемін" else "Ожидаю обращение «Джарвис»")
             asr = SherpaOfflineAsr(applicationContext)
-            tts = SherpaOfflineTts(applicationContext)
+            kazakhAsr = SherpaKazakhOfflineAsr(applicationContext).also { recognizer ->
+                runCatching { recognizer.installBundledModel() }
+            }
+            tts = SherpaOfflineTts(applicationContext).also { voice ->
+                runCatching { voice.installBundledModel() }
+            }
+            kazakhTts = SherpaKazakhOfflineTts(applicationContext).also { voice ->
+                // A missing asset in a local development build must not stop Russian listening.
+                runCatching { voice.installBundledModel() }
+            }
             if (asr?.isReady() != true) {
                 updateNotification("Встроенная русская модель не найдена. Переустанови приложение")
+                stopListening()
+                stopSelf()
+                return
+            }
+            if (isKazakh() && kazakhAsr?.isReady() != true) {
+                updateNotification("Казахская модель распознавания не найдена. Переустанови приложение")
                 stopListening()
                 stopSelf()
                 return
@@ -121,18 +145,47 @@ class VoiceListeningService : Service() {
                     provider = "cpu"
                 )
             )
+            audioRouter = BluetoothAudioRouter(this) { route ->
+                updateNotification("Голосовой режим · $route")
+                val input = audioRouter?.preferredBluetoothInput()
+                recorder?.let { activeRecorder ->
+                    runCatching { activeRecorder.setPreferredDevice(input) }
+                }
+            }.also { router ->
+                router.start()
+                // Legacy SCO negotiation is asynchronous; wait briefly before opening AudioRecord.
+                router.awaitLegacySco()
+            }
             val minBuffer = AudioRecord.getMinBufferSize(
                 SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT
             )
             check(minBuffer > 0) { "Устройство не поддерживает запись 16 кГц" }
+            // Always use VOICE_RECOGNITION. VOICE_COMMUNICATION can engage
+            // call-style audio processing and collapse Bluetooth A2DP stereo to HFP mono.
+            // Bluetooth headset input is selected independently via setPreferredDevice()
+            // only when the router has safely activated a headset route outside media playback.
+            val audioSource = MediaRecorder.AudioSource.VOICE_RECOGNITION
+            // Keep enough capture buffering to survive short offline-ASR decode spikes.
+            // The previous small buffer could overrun while the same worker decoded a segment.
+            val captureBufferBytes = maxOf(minBuffer * 4, SAMPLE_RATE * 2)
             val audio = AudioRecord(
-                MediaRecorder.AudioSource.VOICE_RECOGNITION,
+                audioSource,
                 SAMPLE_RATE,
                 AudioFormat.CHANNEL_IN_MONO,
                 AudioFormat.ENCODING_PCM_16BIT,
-                maxOf(minBuffer * 2, FRAME_SIZE * 4)
+                captureBufferBytes
             )
             check(audio.state == AudioRecord.STATE_INITIALIZED) { "Не удалось открыть микрофон" }
+            // AudioManager's communication route is not proof that AudioRecord
+            // actually selected the headset microphone. Prefer the concrete input endpoint.
+            val bluetoothInput = audioRouter?.preferredBluetoothInput()
+            if (bluetoothInput != null) {
+                val accepted = runCatching { audio.setPreferredDevice(bluetoothInput) }.getOrDefault(false)
+                updateNotification(
+                    if (accepted) "Bluetooth-микрофон выбран · ${bluetoothInput.productName}"
+                    else "Bluetooth подключён, но микрофон не выбран · проверяю маршрут"
+                )
+            }
             recorder = audio
             val power = getSystemService(POWER_SERVICE) as PowerManager
             wakeLock = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "CarJarvis:VoiceLoop").apply {
@@ -140,7 +193,34 @@ class VoiceListeningService : Service() {
                 acquire()
             }
             audio.startRecording()
-            updateNotification("Слушаю слово «Джарвис»")
+            // Verify the route reported by AudioRecord itself, not only AudioManager.
+            if (audioRouter?.isBluetoothRouteActive() == true) {
+                val routed = audio.routedDevice
+                val routedBluetoothMic = routed != null && (
+                    routed.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
+                    (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                        routed.type == AudioDeviceInfo.TYPE_BLE_HEADSET)
+                )
+                if (!routedBluetoothMic) {
+                    updateNotification("Bluetooth-микрофон не попал в AudioRecord · использую микрофон телефона")
+                    runCatching { audio.setPreferredDevice(null) }
+                } else {
+                    updateNotification("Слушаю через Bluetooth-микрофон · ${routed.productName}")
+                }
+            }
+            utteranceWorker = Thread({
+                while (running.get() || utteranceQueue.isNotEmpty()) {
+                    try {
+                        val utterance = utteranceQueue.poll(200, TimeUnit.MILLISECONDS) ?: continue
+                        if (running.get()) processUtterance(utterance)
+                    } catch (_: InterruptedException) {
+                        if (!running.get()) break
+                    } catch (error: Throwable) {
+                        updateNotification("Ошибка распознавания: ${error.message ?: "ASR"}")
+                    }
+                }
+            }, "JarvisAsrWorker").also { it.start() }
+            updateNotification("Слушаю слово «Джарвис» · ${audioRouter?.currentRouteDescription() ?: "микрофон телефона"}")
             val pcm = ShortArray(FRAME_SIZE)
             while (running.get()) {
                 var offset = 0
@@ -153,9 +233,7 @@ class VoiceListeningService : Service() {
                 val now = android.os.SystemClock.elapsedRealtime()
                 val sessionEvent = wakeController?.tick(now)
                 if (sessionEvent?.type == WakeWordSessionController.EventType.COMMAND_WINDOW_EXPIRED) {
-                    overlay.hide()
-                    updateNotification(if (isKazakh()) "«Джарвис» сөзін күтемін" else "Слушаю слово «Джарвис»")
-                    speak(if (isKazakh()) "Сау болыңыз, мырза." else "До свидания, сэр.")
+                    returnToWakeStandby()
                 }
                 val frame = FloatArray(FRAME_SIZE) { pcm[it] / 32768.0f }
                 if (speaking) {
@@ -167,30 +245,54 @@ class VoiceListeningService : Service() {
                 while (!activeVad.empty() && running.get()) {
                     val speech = activeVad.front().samples
                     activeVad.pop()
-                    if (speech.isNotEmpty()) processUtterance(speech)
+                    if (speech.isNotEmpty()) {
+                        // Never run offline ASR on the AudioRecord thread. If decoding is
+                        // slower than real time, retain only the newest short backlog.
+                        // Keep queued speech in chronological order. The oldest
+                        // segment may contain the wake phrase; evicting it in favor of
+                        // newer speech can make the assistant miss "Привет, Джарвис".
+                        // If offline ASR is saturated, drop the newest segment instead.
+                        utteranceQueue.offer(speech)
+                    }
                 }
             }
         } catch (error: Throwable) {
             updateNotification("Ошибка голосового режима: ${error.message ?: "неизвестно"}")
         } finally {
+            running.set(false)
+            utteranceQueue.clear()
+            utteranceWorker?.interrupt()
+            runCatching { utteranceWorker?.join(2_000L) }
+            utteranceWorker = null
             if (::overlay.isInitialized) overlay.hide()
             releaseAudio()
-            running.set(false)
             stopSelf()
         }
     }
 
+    /**
+     * End only the current command session. The foreground service and microphone
+     * capture loop deliberately remain alive so a new wake phrase works hands-free.
+     */
+    private fun returnToWakeStandby() {
+        wakeController?.reset()
+        val status = if (isKazakh()) "«Джарвис» сөзін күтемін" else "Ожидаю обращение «Джарвис»"
+        if (::overlay.isInitialized) overlay.update(status)
+        updateNotification(status)
+        speak(if (isKazakh()) "Сау болыңыз, мырза." else "До свидания, сэр.")
+    }
+
     private fun processUtterance(samples: FloatArray) {
-        val recognized = asr?.transcribe(samples)?.trim().orEmpty()
-        if (recognized.isBlank()) return
+        val recognized = (if (isKazakh()) kazakhAsr?.transcribe(samples) else asr?.transcribe(samples))
+            ?.trim().orEmpty()
+        // A stop request may arrive while native offline recognition is running.
+        // Never execute a command after the foreground service has been stopped.
+        if (!running.get() || recognized.isBlank()) return
         if (VoiceCommandNormalizer.isGoodbye(recognized)) {
             // "Отдохни" ends only the active command session. Keep the foreground
             // microphone service, AudioRecord, VAD and ASR alive so the wake phrase
             // can start the next session without opening the app or pressing a button.
-            wakeController?.reset()
-            if (::overlay.isInitialized) overlay.hide()
-            updateNotification(if (isKazakh()) "«Джарвис» сөзін күтемін" else "Слушаю слово «Джарвис»")
-            speak(if (isKazakh()) "Сау болыңыз, мырза." else "До свидания, сэр.")
+            returnToWakeStandby()
             return
         }
         val event = wakeController?.onUtterance(
@@ -202,9 +304,19 @@ class VoiceListeningService : Service() {
         when (event.type) {
             WakeWordSessionController.EventType.WAKE_WORD_DETECTED -> {
                 updateNotification("Активная сессия: команды без повторного обращения")
-                if (overlay.hasPermission()) overlay.show(if (isKazakh()) "Тыңдап тұрмын" else "Слушаю")
+                if (overlay.hasPermission()) overlay.show((if (isKazakh()) "Тыңдап тұрмын" else "Слушаю вас, сэр") + " · " + (audioRouter?.currentRouteDescription() ?: "микрофон телефона"))
                 else updateNotification(if (isKazakh()) "Қалқымалы терезеге рұқсат беріңіз" else "Разреши отображение поверх других окон для плавающего окна")
-                speak(if (isKazakh()) "Тыңдап тұрмын" else "Слушаю")
+                val greeting = if (isKazakh()) "Тыңдап тұрмын, мырза" else "Слушаю вас, сэр"
+                // Ignore the assistant's own wake chime while it is playing.
+                speaking = true
+                runCatching {
+                    JarvisWakeChime.play(this, respectPreference = false, bluetoothCommunication = audioRouter?.isBluetoothRouteActive() == true) {
+                        Thread { speak(greeting) }.start()
+                    }
+                }.onFailure {
+                    updateNotification("Сигнал пробуждения недоступен, продолжаю голосовой ответ")
+                    Thread { speak(greeting) }.start()
+                }
             }
             WakeWordSessionController.EventType.COMMAND_READY -> {
                 val command = event.command.orEmpty()
@@ -224,21 +336,56 @@ class VoiceListeningService : Service() {
         speaking = true
         try {
             val kazakh = isKazakh()
+            val bluetoothCommunication = audioRouter?.isBluetoothRouteActive() == true
             val offline = tts
-            if (!kazakh && offline?.isReady() == true) {
-                offline.speak(text)
+            val prefs = getSharedPreferences("car_jarvis_settings", MODE_PRIVATE)
+            val selectedProfile = prefs.getString("voice_profile", "piper") ?: "piper"
+            val speed = prefs.getFloat("voice_speed", 1.0f).coerceIn(0.8f, 1.2f)
+            val pitch = prefs.getFloat("voice_pitch", 0.92f).coerceIn(0.75f, 1.15f)
+            val kazakhOffline = kazakhTts
+            if (kazakh && selectedProfile == "piper" && kazakhOffline?.isReady() == true) {
+                kazakhOffline.speak(text, speed, bluetoothCommunication)
+            } else if (!kazakh && selectedProfile == "piper" && offline?.isReady() == true) {
+                offline?.speak(text, speed, bluetoothCommunication)
             } else {
                 val system = systemTts
                 if (!systemTtsReady || system == null) {
                     updateNotification(if (kazakh) "Қазақша дауыс қолжетімсіз" else "Русский голос не готов. Загрузи офлайн-голос Piper в приложении")
                     return
                 }
+                system.setAudioAttributes(android.media.AudioAttributes.Builder()
+                    .setUsage(if (bluetoothCommunication) android.media.AudioAttributes.USAGE_VOICE_COMMUNICATION else android.media.AudioAttributes.USAGE_ASSISTANCE_ACCESSIBILITY)
+                    .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH)
+                    .build())
                 val localeResult = system.setLanguage(if (kazakh) java.util.Locale("kk", "KZ") else java.util.Locale("ru", "RU"))
+                val selectedVoiceName = prefs.getString("system_voice_name", "") ?: ""
+                val expectedLanguage = if (kazakh) "kk" else "ru"
+                val languageVoices = system.voices.orEmpty().filter { it.locale.language == expectedLanguage }
+                val selectedVoice = languageVoices.firstOrNull { it.name == selectedVoiceName }
                 if (localeResult == android.speech.tts.TextToSpeech.LANG_MISSING_DATA ||
                     localeResult == android.speech.tts.TextToSpeech.LANG_NOT_SUPPORTED) {
-                    updateNotification(if (kazakh) "Бұл құрылғыда қазақша TTS дауысы жоқ" else "На устройстве нет русского голоса TTS")
+                    if (VoiceProfilePolicy.shouldUsePiperFallback(kazakh, offline?.isReady() == true, true)) {
+                        prefs.edit().putString("voice_profile", "piper").apply()
+                        updateNotification("Русский голос Android недоступен · переключаюсь на JARVIS Classic")
+                        offline?.speak(text, speed, bluetoothCommunication)
+                    } else {
+                        updateNotification(if (kazakh) "Бұл құрылғыда қазақша TTS дауысы жоқ" else "На устройстве нет русского голоса TTS и офлайн-голос не установлен")
+                    }
                     return
                 }
+                if (selectedVoiceName.isNotBlank() && selectedVoice == null) {
+                    if (VoiceProfilePolicy.shouldUsePiperFallback(kazakh, offline?.isReady() == true, true)) {
+                        prefs.edit().putString("voice_profile", "piper").apply()
+                        updateNotification("Сохранённый голос Android больше недоступен · переключаюсь на JARVIS Classic")
+                        offline?.speak(text, speed, bluetoothCommunication)
+                    } else {
+                        updateNotification("Сохранённый голос недоступен. Выбери другой голос в настройках.")
+                    }
+                    return
+                }
+                (selectedVoice ?: languageVoices.firstOrNull())?.let { system.voice = it }
+                system.setSpeechRate(speed)
+                system.setPitch(pitch)
                 val completed = java.util.concurrent.CountDownLatch(1)
                 val utteranceId = "car-jarvis-${android.os.SystemClock.elapsedRealtime()}"
                 system.setOnUtteranceProgressListener(object : android.speech.tts.UtteranceProgressListener() {
@@ -308,7 +455,9 @@ class VoiceListeningService : Service() {
             VoiceCommandAction.BRIGHTNESS_MIN -> "Жарықтық ең төмен деңгейге қойылды."
             VoiceCommandAction.TIRE_PRESSURE -> "Шиналардың қысымы TPMS немесе OBD құрылғысы қосылғанда көрсетіледі."
             null -> "Бұл пәрменді түсінбедім. Қайталап айтыңызшы."
-            else -> answer
+            // Never leak the Russian execution-layer text into Kazakh mode.
+            // Every action not explicitly translated above gets a neutral Kazakh reply.
+            else -> "Әрекетті орындадым."
         }
     }
 
@@ -338,8 +487,7 @@ class VoiceListeningService : Service() {
             VoiceCommandAction.STOP -> mediaKey(KeyEvent.KEYCODE_MEDIA_PAUSE, "Команда паузы отправлена активному медиаплееру")
             VoiceCommandAction.BLUETOOTH_MUSIC_OFF -> mediaKey(KeyEvent.KEYCODE_MEDIA_PAUSE, "Отправила команду паузы Bluetooth-медиасессии; прошивка может её не поддерживать")
             VoiceCommandAction.RADIO_OFF -> controlRadio(false)
-            VoiceCommandAction.HOME, VoiceCommandAction.YOUTUBE_OFF, VoiceCommandAction.NAVIGATOR_OFF ->
-                if (JarvisAccessibilityService.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_HOME)) "Возвращаюсь на главный экран" else "Включи службу специальных возможностей Jarvis"
+            VoiceCommandAction.HOME, VoiceCommandAction.YOUTUBE_OFF, VoiceCommandAction.NAVIGATOR_OFF -> returnHomeScreen()
             VoiceCommandAction.YOUTUBE_ON -> launch("com.google.android.youtube", "Открываю YouTube")
             VoiceCommandAction.TV_ON -> launchInstalledApp(
                 listOf("es.ottplayer.tv", "com.ottplayer.tv", "com.ottplayer"),
@@ -353,7 +501,7 @@ class VoiceListeningService : Service() {
                 "Zona или Лифт",
                 "Открываю приложение для фильмов"
             )
-            VoiceCommandAction.NAVIGATOR_ON -> launch("com.google.android.apps.maps", "Открываю навигатор")
+            VoiceCommandAction.NAVIGATOR_ON -> launchSelectedNavigation()
             VoiceCommandAction.CAMERA_ON -> launchCamera()
             VoiceCommandAction.CAMERA_OFF -> if (JarvisAccessibilityService.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK)) "Закрываю камеру" else "Не удалось закрыть камеру"
             VoiceCommandAction.ACCEPT -> if (JarvisAccessibilityService.clickVisibleChoice(true)) "Подтверждаю" else "Не нашла кнопку принятия"
@@ -444,6 +592,31 @@ class VoiceListeningService : Service() {
         val intent = packageManager.getLaunchIntentForPackage(packageName) ?: return "Приложение не найдено"
         return runCatching { intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); startActivity(intent); message }
             .getOrElse { "Android не разрешил открыть приложение" }
+    }
+
+    /** Opens Android's HOME activity directly; this basic navigation must not require Accessibility access. */
+    private fun returnHomeScreen(): String {
+        val homeIntent = Intent(Intent.ACTION_MAIN)
+            .addCategory(Intent.CATEGORY_HOME)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        return runCatching {
+            startActivity(homeIntent)
+            "Возвращаюсь на главный экран"
+        }.getOrElse {
+            "Android не разрешил открыть главный экран"
+        }
+    }
+
+    private fun launchSelectedNavigation(): String {
+        val selectedId = getSharedPreferences("car_jarvis_settings", MODE_PRIVATE)
+            .getString("navigation_app", "google_maps") ?: "google_maps"
+        val option = NavigationAppCatalog.get(selectedId)
+        return launchInstalledApp(
+            option.packageNames,
+            option.launcherLabels,
+            option.label,
+            "Открываю ${option.label}"
+        )
     }
 
     private fun launchCamera(): String {
@@ -542,6 +715,8 @@ class VoiceListeningService : Service() {
 
     private fun stopListening() {
         running.set(false)
+        utteranceQueue.clear()
+        utteranceWorker?.interrupt()
         runCatching { recorder?.stop() }
     }
 
@@ -550,14 +725,20 @@ class VoiceListeningService : Service() {
         runCatching { recorder?.stop() }
         recorder?.release()
         recorder = null
+        audioRouter?.stop()
+        audioRouter = null
         vad?.release()
         vad = null
         wakeLock?.let { if (it.isHeld) it.release() }
         wakeLock = null
         asr?.close()
         asr = null
+        kazakhAsr?.close()
+        kazakhAsr = null
         tts?.close()
         tts = null
+        kazakhTts?.close()
+        kazakhTts = null
         if (Build.VERSION.SDK_INT >= 24) {
             stopForeground(STOP_FOREGROUND_REMOVE)
         } else {

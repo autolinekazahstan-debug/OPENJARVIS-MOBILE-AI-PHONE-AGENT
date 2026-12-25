@@ -3,12 +3,12 @@ package com.openjarvis.mobile.voice
 /**
  * Wake-word session state machine.
  * A wake phrase opens a hands-free command session. Every recognized command
- * refreshes the inactivity deadline; only 3 minutes without speech returns to standby.
+ * refreshes the four-minute inactivity deadline; silence then returns to standby.
  * Time values must use a monotonic clock (SystemClock.elapsedRealtime()).
  */
 class WakeWordSessionController(
     private val wakeWord: String = "джарвис",
-    private val commandWindowMs: Long = 180_000L
+    private val commandWindowMs: Long = 240_000L
 ) {
     enum class State { IDLE, WAITING_FOR_COMMAND }
     enum class EventType {
@@ -20,13 +20,14 @@ class WakeWordSessionController(
     }
     data class Event(val type: EventType, val command: String? = null)
 
+    @get:Synchronized
     var state: State = State.IDLE
         private set
     private var inactivityDeadlineMs: Long = 0L
 
     private val greetingWords = setOf(
-        "привет", "здравствуй", "здравствуйте", "эй", "хей", "сәлем", "сәлеметсіз", "қайырлы",
-        "hello", "hi", "доброе", "утро", "добрый", "день", "вечер"
+        "привет", "здравствуй", "здравствуйте", "эй", "хей", "ну", "а", "слушай",
+        "сәлем", "сәлеметсіз", "қайырлы", "hello", "hi", "доброе", "утро", "добрый", "день", "вечер"
     )
 
     init {
@@ -34,6 +35,7 @@ class WakeWordSessionController(
         require(commandWindowMs > 0L) { "Inactivity window must be positive" }
     }
 
+    @Synchronized
     fun onUtterance(
         phrase: String,
         nowMs: Long,
@@ -63,7 +65,9 @@ class WakeWordSessionController(
         val normalized = normalize(phrase)
         if (normalized.isEmpty()) return Event(EventType.IGNORED)
         val words = normalized.split(" ")
-        val wakeWords = setOf(normalize(wakeWord), "джарвис", "jarvis")
+        // Offline ASR can confuse the unstressed vowel or soften the initial consonant.
+        // Accept only close phonetic spellings of the assistant name, not arbitrary speech.
+        val wakeWords = setOf(normalize(wakeWord), "джарвис", "жарвис", "джервис", "джарвес", "jarvis")
         val wakeIndex = words.indexOfFirst { it in wakeWords }
         if (wakeIndex < 0) return Event(EventType.IGNORED)
         if (words.take(wakeIndex).any { it !in greetingWords }) return Event(EventType.IGNORED)
@@ -78,10 +82,12 @@ class WakeWordSessionController(
         }
     }
 
+    @Synchronized
     fun tick(nowMs: Long): Event =
         if (expireIfNeeded(nowMs)) Event(EventType.COMMAND_WINDOW_EXPIRED)
         else Event(if (state == State.WAITING_FOR_COMMAND) EventType.WAITING else EventType.IGNORED)
 
+    @Synchronized
     fun reset() {
         state = State.IDLE
         inactivityDeadlineMs = 0L

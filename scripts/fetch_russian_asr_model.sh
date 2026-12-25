@@ -16,8 +16,9 @@ ACTUAL_SIZE="$(stat -c '%s' "$ARCHIVE")"
 EXPECTED_SIZE=109906654
 [[ "$ACTUAL_SIZE" == "$EXPECTED_SIZE" ]] || { echo "Unexpected Russian ASR archive size: $ACTUAL_SIZE (expected $EXPECTED_SIZE)" >&2; exit 1; }
 bzip2 -t "$ARCHIVE"
+tar -tjf "$ARCHIVE" > "$WORK_DIR/archive.list"
 for FILE in encoder.int8.onnx decoder.onnx joiner.int8.onnx tokens.txt; do
-  tar -tjf "$ARCHIVE" | grep -Fx "$ROOT/$FILE" >/dev/null
+  grep -Fx "$ROOT/$FILE" "$WORK_DIR/archive.list" >/dev/null
 done
 tar -xjf "$ARCHIVE" -C "$WORK_DIR" --no-same-owner --no-same-permissions \
   "$ROOT/encoder.int8.onnx" "$ROOT/decoder.onnx" "$ROOT/joiner.int8.onnx" "$ROOT/tokens.txt"
