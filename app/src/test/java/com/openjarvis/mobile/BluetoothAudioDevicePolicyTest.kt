@@ -8,8 +8,9 @@ import org.junit.Test
 class BluetoothAudioDevicePolicyTest {
     @Test
     fun mediaPlaybackPreservesA2dpStereoInsteadOfForcingHandsFreeMono() {
-        assertTrue(BluetoothAudioDevicePolicy.shouldPreserveA2dpStereo(mediaPlaybackActive = true))
-        assertFalse(BluetoothAudioDevicePolicy.shouldPreserveA2dpStereo(mediaPlaybackActive = false))
+        assertTrue(BluetoothAudioDevicePolicy.shouldPreserveA2dpStereo(mediaPlaybackActive = true, a2dpOutputAvailable = true))
+        assertFalse(BluetoothAudioDevicePolicy.shouldPreserveA2dpStereo(mediaPlaybackActive = true, a2dpOutputAvailable = false))
+        assertFalse(BluetoothAudioDevicePolicy.shouldPreserveA2dpStereo(mediaPlaybackActive = false, a2dpOutputAvailable = true))
     }
 
     @Test
