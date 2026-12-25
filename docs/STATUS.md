@@ -13,7 +13,7 @@ Last reviewed: 2026-12-26. Scope: `main` plus open Draft PR #10; branch-only cha
 ## В работе — Draft PR #10
 
 - Explicit Bluetooth HFP/BLE communication route selection and verification of the actual `AudioRecord.routedDevice`.
-- Stereo-preservation policy: while media playback is active, do not request HFP; keep Bluetooth A2DP stereo and capture commands using the phone microphone. This is a deliberate classic-Bluetooth trade-off, not simultaneous headset-mic + A2DP stereo.
+- Stereo-preservation policy: while media playback is active and an A2DP output device is available, do not request HFP; keep Bluetooth A2DP stereo and capture commands using the phone microphone. This is a deliberate classic-Bluetooth trade-off, not simultaneous headset-mic + A2DP stereo.
 - Kazakh Whisper-tiny ASR (`language=kk`) and Kazakh Piper TTS bundled into the APK.
 - Two-pulse asynchronous wake chime, voice profiles and draggable overlay.
 - Additional JVM tests for routing policy, chime policy, profiles and command aliases.
@@ -42,7 +42,7 @@ Last reviewed: 2026-12-26. Scope: `main` plus open Draft PR #10; branch-only cha
 |---|---|---|
 | BT music OFF + supported HFP/BLE headset connected | Jarvis may select headset microphone; verify actual input route | Notification route + `AudioRecord.routedDevice` |
 | BT music ON over classic A2DP | A2DP stereo remains active; Jarvis captures from phone mic | Left/right test track remains stereo; route shows phone mic |
-| BT music ON + headset mic requested | HFP is not enabled while media playback is active | No HFP route transition; no mono collapse |
+| BT music ON + headset mic requested | HFP is not enabled while media playback is active and an A2DP output device is available | No HFP route transition; no mono collapse |
 | BT music OFF after playback stops | Router may switch to headset mic after endpoint negotiation | Route transition and recorded voice sample |
 | Wake phrase «Джарвис» | Two distinct tones, then «Слушаю вас, сэр» | Video/audio recording; verify one wake per utterance |
 | Speak while Jarvis TTS is playing | Assistant's own output is not re-recognized as a command | No self-trigger or repeated wake loop |
