@@ -90,11 +90,23 @@ The router/normalizer tests cover the deterministic phrase mapping. These JVM te
 
 The Android Unit Tests workflow downloads/verifies the pinned sherpa-onnx AAR and runs JVM tests. The Android APK workflow separately downloads and verifies the Russian Piper voice archive and ASR runtime/model, runs JVM tests, assembles a debug APK and uploads it as an artifact. A green unit-test workflow alone does not prove that the final APK contains all runtime models or works on a physical device.
 
+## Open implementation work
+
+The open draft [PR #10 — Jarvis persona, Bluetooth routing and bilingual voice](https://github.com/autolinekazahstan-debug/OPENJARVIS-MOBILE-AI-PHONE-AGENT/pull/10) contains a more complete implementation candidate than the current main branch:
+
+- Bluetooth HFP/BLE route detection and explicit `AudioRecord.setPreferredDevice()` selection when the headset microphone is actually available.
+- A policy that preserves Bluetooth A2DP stereo during active media playback by using the phone microphone instead of forcing the headset into HFP mono.
+- A generated two-pulse chime with configurable volume and asynchronous playback.
+- Bundled Kazakh ASR/TTS model support and voice profile selection.
+- Unit tests for Bluetooth device policy, wake-chime volume policy, command routing and voice profiles.
+
+The PR is still draft. Its latest observed unit-test and APK workflows passed on commit `061dfa1`; the APK artifact is approximately 228.5 MB as a compressed workflow artifact. This does not prove physical-device behavior, and the branch is 151 commits ahead / 4 behind main. Review and reconcile it before merge. In particular, measure final installed APK size, verify model licenses, test Bluetooth route transitions with real headsets, and ensure media playback stays stereo.
+
 ## Priority engineering work
 
 1. Add a dedicated, efficient wake-word/KWS engine or explicitly measure the current VAD+ASR standby CPU and battery cost.
 2. Resolve the product decision for Russian TTS packaging so first launch does not require a manual model download.
-3. Implement and test Bluetooth microphone routing for supported Android versions and head-unit hardware; provide a safe fallback to the built-in microphone.
+3. Review PR #10's Bluetooth microphone routing and stereo-preservation policy; merge only after physical-device validation. Provide a safe fallback to the built-in microphone.
 4. **Implemented in source:** add a short double wake acknowledgement and spoken confirmation. Test that it is audible on the selected output route without interrupting music.
 5. Investigate the reported stereo regression with reproducible device tests. Keep ASR capture mono; do not alter the system-wide audio channel mode as a workaround.
 6. Extract the command executor from the Android service into testable interfaces and add execution-result/permission tests.
