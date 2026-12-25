@@ -6,6 +6,7 @@ import android.os.HandlerThread
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Locally generated, original two-pulse wake acknowledgement.
@@ -42,7 +43,7 @@ object JarvisWakeChime {
         }
 
         val attributes = AudioAttributes.Builder()
-            .setUsage(AudioAttributes.USAGE_MEDIA)
+            .setUsage(WakeChimeAudioPolicy.usage(bluetoothCommunication))
             .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
             .build()
         val format = AudioFormat.Builder()
@@ -59,10 +60,9 @@ object JarvisWakeChime {
 
         val callbackThread = HandlerThread("JarvisWakeChime").apply { start() }
         val callbackHandler = Handler(callbackThread.looper)
-        var completed = false
+        val completed = AtomicBoolean(false)
         fun finish() {
-            if (completed) return
-            completed = true
+            if (!completed.compareAndSet(false, true)) return
             runCatching { track.stop() }
             track.release()
             callbackThread.quitSafely()
@@ -91,4 +91,10 @@ object JarvisWakeChime {
 internal object WakeChimeVolumePolicy {
     fun normalize(value: Float): Float =
         if (value.isFinite()) value.coerceIn(0.0f, 1.0f) else 0.7f
+}
+
+internal object WakeChimeAudioPolicy {
+    fun usage(bluetoothCommunication: Boolean): Int =
+        if (bluetoothCommunication) AudioAttributes.USAGE_VOICE_COMMUNICATION
+        else AudioAttributes.USAGE_ASSISTANCE_ACCESSIBILITY
 }
