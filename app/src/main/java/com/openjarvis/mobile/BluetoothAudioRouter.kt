@@ -257,11 +257,6 @@ class BluetoothAudioRouter(
 internal object BluetoothAudioDevicePolicy {
     fun shouldPreserveA2dpStereo(mediaPlaybackActive: Boolean): Boolean = mediaPlaybackActive
 
-    fun shouldUseCommunicationCapture(
-        bluetoothRouteActive: Boolean,
-        mediaPlaybackActive: Boolean
-    ): Boolean = bluetoothRouteActive && !mediaPlaybackActive
-
     fun isCommunicationHeadset(type: Int): Boolean =
         type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
             type == AudioDeviceInfo.TYPE_BLE_HEADSET
