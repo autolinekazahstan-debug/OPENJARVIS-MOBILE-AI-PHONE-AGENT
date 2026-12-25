@@ -27,6 +27,13 @@ class BluetoothAudioRouter(
     @Volatile private var bluetoothRouteRequested = false
     @Volatile private var initialRouteWaitConsumed = false
     private val legacyWaitInProgress = AtomicBoolean(false)
+    private val legacyPlaybackPoll = object : Runnable {
+        override fun run() {
+            if (!started) return
+            refreshRoute()
+            mainHandler.postDelayed(this, 1_000L)
+        }
+    }
 
     fun start() {
         if (started) return
@@ -48,6 +55,10 @@ class BluetoothAudioRouter(
             audioManager.registerAudioPlaybackCallback(mediaCallback, mainHandler)
         }
         refreshRoute()
+        // Android 7.x has no AudioPlaybackCallback; poll the legacy music-active state.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+            mainHandler.postDelayed(legacyPlaybackPoll, 1_000L)
+        }
     }
 
     @Suppress("DEPRECATION")
@@ -236,6 +247,7 @@ class BluetoothAudioRouter(
     fun stop() {
         if (!started) return
         started = false
+        mainHandler.removeCallbacks(legacyPlaybackPoll)
         callback?.let { runCatching { audioManager.unregisterAudioDeviceCallback(it) } }
         callback = null
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
