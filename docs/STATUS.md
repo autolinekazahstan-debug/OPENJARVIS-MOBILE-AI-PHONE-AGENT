@@ -28,7 +28,7 @@ Last reviewed: 2026-12-26. Scope: `main` plus open Draft PR #10; branch-only cha
 
 ## Блокеры
 
-- PR #10 remains Draft and has 151 commits / 32 changed files; it must be reviewed as a large integration, not merged wholesale without inspection.
+- PR #10 remains Draft and has 169 commits / 34 changed files; it is 6 commits behind main and GitHub currently reports mergeable=false. It must be reviewed as a large integration, not merged wholesale without inspection.
 - The PR head has advanced since the original CI run; latest branch CI must be confirmed against the current head. The PR description must be refreshed because its embedded head SHA and workflow links were stale.
 - Latest PR checks observed on that head passed: Android validation and APK build. The compressed workflow artifact was 228,530,818 bytes. This is not the installed APK size.
 - Kazakh ASR is multilingual Whisper-tiny with a forced `kk` language, not a Kazakh-only fine-tune. Real conversational accuracy is unverified.
