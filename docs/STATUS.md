@@ -29,8 +29,8 @@ Last reviewed: 2026-12-26. Scope: `main` plus open Draft PR #10; branch-only cha
 ## Блокеры
 
 - PR #10 remains Draft, changes 34 files and is 6 commits behind main; GitHub currently reports mergeable=false. The live PR page is the source of truth for its continuously changing commit count. It must be reviewed as a large integration, not merged wholesale without inspection.
-- The PR head has advanced since the original CI run; latest branch CI must be confirmed against the current head. The PR description must be refreshed because its embedded head SHA and workflow links were stale.
-- Latest PR checks observed on that head passed: Android validation and APK build. The compressed workflow artifact was 228,530,818 bytes. This is not the installed APK size.
+- The PR description has been refreshed with the current head and evidence. Latest successful checks remain on earlier head `061dfa15954fa772464c95ad9205c4bba5cee5fb`; no new visible Actions run exists for the latest review commits.
+- The last successful PR checks on the earlier head passed Android validation and APK build; its compressed workflow artifact was 228,530,818 bytes. This is not the installed APK size and does not validate the current head.
 - Kazakh ASR is multilingual Whisper-tiny with a forced `kk` language, not a Kazakh-only fine-tune. Real conversational accuracy is unverified.
 - The Kazakh TTS model repository declares MIT; the model card identifies its training dataset as CC-BY-4.0. The build now verifies and packages that card. Final redistribution/attribution review remains open.
 - Bluetooth HFP/BLE microphone selection, A2DP stereo continuity, wake detection, chime audibility, TTS echo suppression and battery use have not been tested on a real head unit.
