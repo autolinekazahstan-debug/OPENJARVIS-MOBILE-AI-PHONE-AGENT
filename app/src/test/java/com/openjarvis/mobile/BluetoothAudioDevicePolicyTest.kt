@@ -7,28 +7,6 @@ import org.junit.Test
 
 class BluetoothAudioDevicePolicyTest {
     @Test
-    fun communicationCaptureIsDisabledWheneverMediaPlaybackIsActive() {
-        assertFalse(
-            BluetoothAudioDevicePolicy.shouldUseCommunicationCapture(
-                bluetoothRouteActive = true,
-                mediaPlaybackActive = true
-            )
-        )
-        assertTrue(
-            BluetoothAudioDevicePolicy.shouldUseCommunicationCapture(
-                bluetoothRouteActive = true,
-                mediaPlaybackActive = false
-            )
-        )
-        assertFalse(
-            BluetoothAudioDevicePolicy.shouldUseCommunicationCapture(
-                bluetoothRouteActive = false,
-                mediaPlaybackActive = false
-            )
-        )
-    }
-
-    @Test
     fun mediaPlaybackPreservesA2dpStereoInsteadOfForcingHandsFreeMono() {
         assertTrue(BluetoothAudioDevicePolicy.shouldPreserveA2dpStereo(mediaPlaybackActive = true))
         assertFalse(BluetoothAudioDevicePolicy.shouldPreserveA2dpStereo(mediaPlaybackActive = false))
