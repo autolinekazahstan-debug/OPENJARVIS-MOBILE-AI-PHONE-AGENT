@@ -73,7 +73,7 @@ The current service does not select a Bluetooth input device, start Bluetooth SC
 
 The current TTS output is mono. This alone does not prove that other apps' music is being downmixed to mono: the service does not set a global mono accessibility mode or change the system output channel configuration. The reported music-stereo issue requires controlled device testing with playback before service start, during standby, during TTS, and after TTS, on both speaker and Bluetooth routes. Do not claim the stereo issue is fixed based only on source inspection.
 
-There is no dedicated two-tone wake acknowledgement in the current service. On wake, it currently displays the overlay and speaks “Слушаю” (or the Kazakh equivalent). A short confirmation chime remains a product requirement, not an implemented feature.
+The service now plays a short double acknowledgement using Android ToneGenerator on the current music output route, then speaks “Слушаю вас, сэр” (or the Kazakh equivalent). The chime does not request audio focus or change the system-wide channel mode. Its audibility on each Bluetooth/head-unit route still requires physical-device validation.
 
 ## Automated tests and validation boundaries
 
@@ -95,7 +95,7 @@ The Android Unit Tests workflow downloads/verifies the pinned sherpa-onnx AAR an
 1. Add a dedicated, efficient wake-word/KWS engine or explicitly measure the current VAD+ASR standby CPU and battery cost.
 2. Resolve the product decision for Russian TTS packaging so first launch does not require a manual model download.
 3. Implement and test Bluetooth microphone routing for supported Android versions and head-unit hardware; provide a safe fallback to the built-in microphone.
-4. Add a short wake acknowledgement chime and test that it is audible on the selected output route without interrupting music.
+4. **Implemented in source:** add a short double wake acknowledgement and spoken confirmation. Test that it is audible on the selected output route without interrupting music.
 5. Investigate the reported stereo regression with reproducible device tests. Keep ASR capture mono; do not alter the system-wide audio channel mode as a workaround.
 6. Extract the command executor from the Android service into testable interfaces and add execution-result/permission tests.
 7. Add physical-device validation for screen-off listening, service restart, audio focus, Bluetooth route changes, RU/KZ TTS and battery use.
