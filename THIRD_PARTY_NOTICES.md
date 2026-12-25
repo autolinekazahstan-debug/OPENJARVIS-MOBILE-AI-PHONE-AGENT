@@ -29,7 +29,10 @@ OpenJarvis Mobile uses or plans to use the following independently licensed comp
 - Sources: https://github.com/openai/whisper and https://github.com/k2-fsa/sherpa-onnx/releases/tag/asr-models.
 
 ## Kazakh Piper voice
-- Model: `vits-piper-kk_KZ-iseke-x_low`.
-- Source: official sherpa-onnx TTS model release.
-- Model terms and upstream voice metadata must be retained with the packaged model; the engine/runtime license does not replace the model's own terms.
-- Source: https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models.
+- Model: `vits-piper-kk_KZ-iseke-x_low`, converted from `rhasspy/piper-voices/kk/kk_KZ/iseke/x_low` by sherpa-onnx.
+- The Hugging Face model repository declares MIT. Its `MODEL_CARD` identifies the training dataset as `IS2AI/Kazakh_TTS` under CC-BY-4.0. These are distinct notices; preserve the model repository license metadata and the dataset attribution/terms when redistributing.
+- The APK build script verifies the upstream model archive by SHA-256 and separately fetches, size-checks and MD5-checks the 239-byte upstream `MODEL_CARD`, verifies its dataset/license markers, and bundles the card beside the model.
+- Voice model source: https://huggingface.co/rhasspy/piper-voices/tree/main/kk/kk_KZ/iseke/x_low
+- Voice card: https://huggingface.co/rhasspy/piper-voices/blob/main/kk/kk_KZ/iseke/x_low/MODEL_CARD
+- Dataset: https://github.com/IS2AI/Kazakh_TTS
+- Converted model archive: https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models.
