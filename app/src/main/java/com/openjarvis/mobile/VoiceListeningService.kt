@@ -156,7 +156,6 @@ class VoiceListeningService : Service() {
                 if (sessionEvent?.type == WakeWordSessionController.EventType.COMMAND_WINDOW_EXPIRED) {
                     overlay.hide()
                     updateNotification(if (isKazakh()) "«Джарвис» сөзін күтемін" else "Слушаю слово «Джарвис»")
-                    speak(if (isKazakh()) "Сау болыңыз, мырза." else "До свидания, сэр.")
                 }
                 val frame = FloatArray(FRAME_SIZE) { pcm[it] / 32768.0f }
                 if (speaking) {
@@ -184,6 +183,13 @@ class VoiceListeningService : Service() {
     private fun processUtterance(samples: FloatArray) {
         val recognized = asr?.transcribe(samples)?.trim().orEmpty()
         if (recognized.isBlank()) return
+        if (VoiceCommandNormalizer.isStopListening(recognized)) {
+            if (::overlay.isInitialized) overlay.hide()
+            updateNotification(if (isKazakh()) "Тыңдау тоқтатылды" else "Прослушивание остановлено")
+            stopListening()
+            stopSelf()
+            return
+        }
         if (VoiceCommandNormalizer.isGoodbye(recognized)) {
             // "Отдохни" ends only the active command session. Keep the foreground
             // microphone service, AudioRecord, VAD and ASR alive so the wake phrase
