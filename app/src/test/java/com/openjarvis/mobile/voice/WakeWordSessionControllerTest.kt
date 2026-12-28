@@ -57,6 +57,21 @@ class WakeWordSessionControllerTest {
     }
 
     @Test
+    fun kazakhMorningGreetingBeforeWakeWordOpensSession() {
+        val controller = WakeWordSessionController()
+        val event = controller.onUtterance("Қайырлы таң, Джарвис!", 500L)
+        assertEquals(WakeWordSessionController.EventType.WAKE_WORD_DETECTED, event.type)
+        assertEquals(WakeWordSessionController.State.WAITING_FOR_COMMAND, controller.state)
+    }
+
+    @Test
+    fun kazakhGreetingWithPoliteParticleOpensSession() {
+        val controller = WakeWordSessionController()
+        val event = controller.onUtterance("Сәлеметсіз бе, Джарвис", 500L)
+        assertEquals(WakeWordSessionController.EventType.WAKE_WORD_DETECTED, event.type)
+    }
+
+    @Test
     fun latinJarvisAloneOpensSession() {
         val controller = WakeWordSessionController()
         assertEquals(WakeWordSessionController.EventType.WAKE_WORD_DETECTED,
